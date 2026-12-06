@@ -1,25 +1,23 @@
 import { auth } from '@/auth';
+import { prisma } from '@/lib/db';
 
 export async function ensureAdmin() {
   const session = await auth();
-  
-  if (!session?.user?.email) {
-    throw new Error('Unauthorized');
-  }
-
-  const user = session.user as { email: string; role?: string };
-
-  // Accept if:
-  // 1. Session role is 'admin' or 'ADMIN' (set by jwt callback for DB users with role=admin)
-  // 2. Email matches ADMIN_EMAIL env var (fallback for ENV-based auth)
-  const adminEmail = process.env.ADMIN_EMAIL;
+  const user = session?.user as { email?: string | null; role?: string; authenticatedAt?: number } | undefined;
+  if (!user?.email || !user.authenticatedAt) throw new Error('Unauthorized');
   const role = user.role?.toUpperCase();
-  const isAdminByRole = role === 'ADMIN' || role === 'SUPER_ADMIN';
-  const isAdminByEmail = adminEmail && user.email === adminEmail;
+  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') throw new Error('Forbidden');
 
-  if (!isAdminByRole && !isAdminByEmail) {
-    throw new Error('Forbidden');
+  const dbUser = await prisma.user.findUnique({
+    where: { email: user.email },
+    select: { role: true, password: true, updatedAt: true },
+  });
+  if (dbUser?.password) {
+    if (dbUser.role !== role || dbUser.updatedAt.getTime() > user.authenticatedAt) throw new Error('Unauthorized');
+  } else {
+    if (user.email !== process.env.ADMIN_EMAIL || (dbUser && dbUser.role !== 'ADMIN')) throw new Error('Forbidden');
+    const configuredAdmin = await prisma.user.findFirst({ where: { password: { not: '' } }, select: { id: true } });
+    if (configuredAdmin) throw new Error('Forbidden');
   }
-
-  return session.user;
+  return { ...session?.user, email: user.email };
 }

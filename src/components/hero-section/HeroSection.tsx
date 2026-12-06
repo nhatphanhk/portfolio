@@ -77,7 +77,7 @@ export function HeroSection({ profile, socialLinks, content }: HeroSectionProps)
   // ── Three.js Cosmic Starfield with Soft Circular Sprites ──────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || window.matchMedia('(min-width: 1280px), (prefers-reduced-motion: reduce)').matches) return;
 
     let frameId: number;
     let disposed = false;
@@ -161,6 +161,7 @@ export function HeroSection({ profile, socialLinks, content }: HeroSectionProps)
 
         // Pause rendering when scrolled away or the tab is hidden (same approach as RealisticSun).
         // Two independent flags so one signal can't override the other.
+        const desktop = window.matchMedia('(min-width: 1280px)');
         let inView = true;
         let pageVisible = document.visibilityState === 'visible';
         const observer = new IntersectionObserver(
@@ -191,7 +192,7 @@ export function HeroSection({ profile, socialLinks, content }: HeroSectionProps)
         const clock = new THREE.Clock();
         const animate = () => {
           frameId = requestAnimationFrame(animate);
-          if (!inView || !pageVisible) return;
+          if (!inView || !pageVisible || desktop.matches) return;
           const t = clock.getElapsedTime() * timeScale;
 
           distantStars.points.rotation.y = t * 0.008;
@@ -224,8 +225,9 @@ export function HeroSection({ profile, socialLinks, content }: HeroSectionProps)
             p.mat.dispose();
           });
           renderer.dispose();
+          renderer.forceContextLoss();
         };
-      });
+      }).catch(error => console.warn('Starfield unavailable:', error));
     };
 
     // Defer WebGL particle computation to idle time to prioritize main-thread hydration
@@ -250,7 +252,8 @@ export function HeroSection({ profile, socialLinks, content }: HeroSectionProps)
   // ── GSAP Entrance Timeline (Optimized for LCP: keeps text visible without zero-opacity delay) ──
   useEffect(() => {
     if (!sectionRef.current) return;
-    const ctx = gsap.context(() => {
+    const ctx = gsap.matchMedia();
+    ctx.add('(prefers-reduced-motion: no-preference)', () => {
       const tl = gsap.timeline({ defaults: { ease: 'power2.out' } });
       // Animate transforms only for hero headings so Chrome records LCP immediately on initial paint
       tl.from('[data-hero="badge"]', { opacity: 0, y: -10, duration: 0.5 }, 0)

@@ -24,14 +24,10 @@ function saveVisitorSession() {
   document.cookie = 'visitor_logged=true; path=/; max-age=31536000; SameSite=Lax';
 }
 
-/**
- * Mandatory visitor greeting (product decision: no skip button).
- * Admins are recognised by the `is_admin` flag set on the login page; the NextAuth session
- * cookie is httpOnly, so it cannot be read here.
- */
 export function VisitorModal() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [showInvitation, setShowInvitation] = useState(false);
 
   useEffect(() => {
     if (localStorage.getItem('is_admin') === 'true') return;
@@ -42,7 +38,7 @@ export function VisitorModal() {
       document.cookie.includes('visitor_logged=true');
 
     if (!hasVisited) {
-      const timer = setTimeout(() => setOpen(true), 800);
+      const timer = setTimeout(() => setShowInvitation(true), 800);
       return () => clearTimeout(timer);
     }
   }, []);
@@ -75,6 +71,7 @@ export function VisitorModal() {
       if (res.ok) {
         toast.success(`${t('visitor.welcome')}, ${data.name}!`);
         saveVisitorSession();
+        setShowInvitation(false);
         setOpen(false);
       } else {
         toast.error(t('visitor.submitError'));
@@ -98,17 +95,18 @@ export function VisitorModal() {
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={val => {
-        // Mandatory: Esc / outside click never close it; only a successful submit does
-        if (val) setOpen(val);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
+      {showInvitation && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fixed bottom-5 right-5 z-30 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-lg print:hidden"
+        >
+          <MessageSquare className="size-4" aria-hidden="true" />
+          {locale === 'vi' ? 'Sổ lưu bút' : 'Guestbook'}
+        </button>
+      )}
       <DialogContent
-        hideCloseButton
-        onPointerDownOutside={e => e.preventDefault()}
-        onEscapeKeyDown={e => e.preventDefault()}
         className="w-[calc(100%-2rem)] max-w-[420px] p-0 gap-0 overflow-hidden border border-amber-500/25 bg-card text-foreground shadow-[0_25px_60px_-15px_rgba(0,0,0,0.35)] rounded-2xl sm:rounded-3xl max-h-[calc(100dvh-2.5rem)] flex flex-col my-auto print:hidden"
       >
         {/* Header */}

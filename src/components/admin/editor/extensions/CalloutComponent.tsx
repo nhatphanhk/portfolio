@@ -1,5 +1,7 @@
 'use client';
 
+import { useDismissMenu } from '../use-dismiss-menu';
+
 import { NodeViewWrapper, NodeViewContent, type NodeViewProps } from '@tiptap/react';
 import { Info, Lightbulb, AlertTriangle, AlertOctagon, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
@@ -16,14 +18,16 @@ export function CalloutComponent({ node, updateAttributes }: NodeViewProps) {
   const variantObj = VARIANTS.find(v => v.value === currentVariant) || VARIANTS[0];
   const Icon = variantObj.icon;
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useDismissMenu(menuOpen, () => setMenuOpen(false));
 
   return (
     <NodeViewWrapper className={`relative my-4 rounded-xl border p-4 transition-all ${variantObj.color}`}>
       <div className="flex items-center justify-between mb-2 select-none" contentEditable={false}>
-        <div className="relative">
+        <div ref={menuRef} className="relative">
           <button
             type="button"
             onClick={() => setMenuOpen(v => !v)}
+              aria-expanded={menuOpen}
             className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <Icon className="w-4 h-4" />

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/context';
 import { BlogContent } from '@/components/blog/BlogContent';
@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { formatDate } from '@/lib/utils';
 
 export interface BlogPostData {
+  hasEnglishTranslation?: boolean;
   id: string;
   title: string;
   slug: string;
@@ -34,36 +35,55 @@ export interface DBTranslation {
 interface BlogPostDetailClientProps {
   post: BlogPostData;
   seriesData?: SeriesData | null;
-  initialTranslations: DBTranslation[];
   isAdmin?: boolean;
+  related?: { id: string; slug: string; title: string }[];
 }
 
-export function BlogPostDetailClient({ post, seriesData, initialTranslations, isAdmin = false }: BlogPostDetailClientProps) {
-  const { locale, t } = useLanguage();
-  const [translations, setTranslations] = useState<DBTranslation[]>(initialTranslations);
+export function BlogPostDetailClient({ post, seriesData, related = [], isAdmin = false }: BlogPostDetailClientProps) {
+  const { locale, t, setLocale } = useLanguage();
+  const [translations, setTranslations] = useState<DBTranslation[]>([]);
   const [isTranslating, setIsTranslating] = useState(false);
-
-  // Unique view tracking per visitor session
+  const articleRef = useRef<HTMLElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (typeof window === 'undefined' || !post?.id) return;
-    const sessionKey = `viewed_blog_${post.id}`;
-    if (sessionStorage.getItem(sessionKey)) return;
-    // Mark before the request so a StrictMode double mount cannot send two POSTs
-    sessionStorage.setItem(sessionKey, 'true');
+    const update = () => {
+      const article = articleRef.current;
+      if (!article || !progressRef.current) return;
+      const { top, height } = article.getBoundingClientRect();
+      const progress = Math.min(1, Math.max(0, (window.innerHeight - top) / height));
+      progressRef.current.style.transform = 'scaleX(' + progress + ')';
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
-    fetch(`/api/blogs/${post.id}/view`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (!data?.ok) sessionStorage.removeItem(sessionKey);
-      })
-      .catch(err => {
-        sessionStorage.removeItem(sessionKey);
-        console.warn('View tracking error:', err);
-      });
-  }, [post?.id]);
+  useEffect(() => {
+    const sessionKey = 'viewed_blog_' + post.id;
+    if (sessionStorage.getItem(sessionKey)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitForReading = () => {
+      clearTimeout(timer);
+      if (document.hidden || sessionStorage.getItem(sessionKey)) return;
+      timer = setTimeout(() => {
+        sessionStorage.setItem(sessionKey, 'true');
+        fetch('/api/blogs/' + post.id + '/view', { method: 'POST' })
+          .then(response => response.json())
+          .then(data => { if (!data?.ok) sessionStorage.removeItem(sessionKey); })
+          .catch(() => sessionStorage.removeItem(sessionKey));
+      }, 5000);
+    };
+    waitForReading();
+    document.addEventListener('visibilitychange', waitForReading);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', waitForReading);
+    };
+  }, [post.id]);
 
   // Posts are authored in Vietnamese; stored translations are English (locale 'en').
   const activeTranslation = useMemo(() => {
@@ -121,11 +141,18 @@ export function BlogPostDetailClient({ post, seriesData, initialTranslations, is
   };
 
   return (
-    <div className="flex flex-col xl:flex-row gap-8 xl:gap-10 items-start min-w-0 w-full">
+    <div className="grid w-full min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_18rem] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_20rem]">
       {/* Article in elevated reading canvas to guarantee visual focus */}
-      <article className="reading-canvas flex-1 min-w-0 max-w-4xl p-5 sm:p-8 md:p-12 w-full">
+      <article ref={articleRef} className="reading-canvas flex-1 min-w-0 max-w-4xl p-5 sm:p-8 md:p-12 w-full">
+        <div className="sticky top-16 z-20 -mx-5 h-0 sm:-mx-8 md:-mx-12" aria-hidden="true">
+          <div ref={progressRef} className="h-0.5 origin-left scale-x-0 bg-primary" />
+        </div>
         {/* Article header */}
         <header className="mb-10 min-w-0">
+          {post.hasEnglishTranslation && <button type="button" onClick={() => setLocale(locale === 'en' ? 'vi' : 'en')}
+            className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline">
+            {locale === 'en' ? 'Xem bản gốc tiếng Việt' : 'Read in English'}
+          </button>}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex flex-wrap gap-2">
               {post.tags.map(tag => (
@@ -142,7 +169,7 @@ export function BlogPostDetailClient({ post, seriesData, initialTranslations, is
             {/* AI Translation Status / Trigger Badge */}
             {locale === 'en' && (
               <div>
-                {activeTranslation ? (
+                {(activeTranslation || post.hasEnglishTranslation) ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-700 border border-green-500/20">
                     <Globe className="w-3.5 h-3.5" />
                     {t('blog.translatedBadge')}
@@ -189,23 +216,27 @@ export function BlogPostDetailClient({ post, seriesData, initialTranslations, is
         </header>
 
         {/* Mobile Table of Contents */}
-        <div className="xl:hidden mb-8">
-          <BlogOutline headings={headings} readTime={`${post.readTime} ${t('common.readingTime')}`} />
-        </div>
+
 
         {/* Article content */}
         <BlogContent html={currentContent} />
 
         {/* Series Navigation (if in a series) */}
         {seriesData && <SeriesNav seriesData={seriesData} currentBlogId={post.id} />}
+        {related.length > 0 && <section className="mt-10 border-t pt-6">
+          <h2 className="text-lg font-bold">{locale === 'vi' ? 'Bài viết liên quan' : 'Related posts'}</h2>
+          <ul className="mt-3 space-y-2">
+            {related.map(item => <li key={item.id}><Link className="text-primary-ink hover:underline"
+              href={'/blog/' + item.slug}>{item.title}</Link></li>)}
+          </ul>
+        </section>}
       </article>
-
-      {/* Table of contents sidebar (Desktop) */}
-      <aside className="hidden xl:block w-72 xl:w-80 shrink-0">
-        <div className="sticky top-28">
+      <aside className="order-first min-w-0 xl:order-last">
+          <div className="xl:sticky xl:top-28">
           <BlogOutline headings={headings} readTime={`${post.readTime} ${t('common.readingTime')}`} />
-        </div>
-      </aside>
+          </div>
+        </aside>
+
     </div>
   );
 }

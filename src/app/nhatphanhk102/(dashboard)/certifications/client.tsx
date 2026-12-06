@@ -17,6 +17,7 @@ type Certification = {
   expiryDate: Date | null;
   credentialId: string | null;
   credentialUrl: string | null;
+  logoUrl: string | null;
   description: string | null;
   status: string;
 };
@@ -259,6 +260,7 @@ export function AdminCertificationsClient({ certifications }: { certifications: 
             issueDate: toInputDate(editTarget.issueDate),
             expiryDate: editTarget.expiryDate ? toInputDate(editTarget.expiryDate) : '',
             credentialId: editTarget.credentialId ?? '',
+            logoUrl: editTarget.logoUrl ?? '',
             credentialUrl: editTarget.credentialUrl ?? '',
             description: editTarget.description ?? '',
             status: editTarget.status as 'ACTIVE' | 'EXPIRED',

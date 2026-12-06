@@ -34,44 +34,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const { email, password } = parsed.data;
 
         try {
-          const dbUser = await prisma.user.findUnique({
-            where: { email }
-          });
-          
-          if (dbUser) {
-            if (dbUser.password) {
-              const isValid = await bcrypt.compare(password, dbUser.password);
-              if (isValid) {
-                return {
-                  id: dbUser.id,
-                  email: dbUser.email,
-                  name: dbUser.name,
-                  role: dbUser.role,
-                };
-              }
-            }
-            return null;
+          const dbUser = await prisma.user.findUnique({ where: { email } });
+          if (dbUser?.password) {
+            if (!(await bcrypt.compare(password, dbUser.password))) return null;
+            return { id: dbUser.id, email: dbUser.email, name: dbUser.name, role: dbUser.role };
           }
-        } catch (e) {
-          console.warn("DB not reachable or user query failed, falling back to ENV hash.", e);
-        }
 
-        const adminEmail = process.env.ADMIN_EMAIL;
-        const targetHash = process.env.ADMIN_PASSWORD_HASH;
-        
-        if (adminEmail && targetHash && email === adminEmail) {
-          const isValid = await bcrypt.compare(password, targetHash);
-          if (isValid) {
-            return {
-              id: 'admin',
-              email: adminEmail,
-              name: 'Administrator',
-              role: 'ADMIN',
-            };
-          }
+          const hash = process.env.ADMIN_PASSWORD_HASH;
+          if (email !== process.env.ADMIN_EMAIL || !hash || (dbUser && dbUser.role !== 'ADMIN')) return null;
+          const configuredAdmin = await prisma.user.findFirst({ where: { password: { not: '' } }, select: { id: true } });
+          if (configuredAdmin || !(await bcrypt.compare(password, hash))) return null;
+          return { id: dbUser?.id ?? 'admin', email, name: dbUser?.name ?? 'Administrator', role: 'ADMIN' };
+        } catch (error) {
+          console.warn('Unable to verify credentials against the database.', error);
+          return null;
         }
-
-        return null;
       },
     }),
   ],

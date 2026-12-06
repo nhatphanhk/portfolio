@@ -1,6 +1,9 @@
 'use client';
 
-import React, { useState, useTransition, useCallback, useRef, useEffect } from 'react';
+import { useEditorDesktop } from '@/hooks/use-editor-desktop';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+
+import React, { useState, useTransition, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { ResumeToolbar } from '@/components/admin/resume/ResumeToolbar';
 import { LiveResumeCanvas } from '@/components/admin/resume/LiveResumeCanvas';
@@ -11,6 +14,7 @@ import { ResumePdfConvertDialog } from '@/components/admin/resume/ResumePdfConve
 import { ResumeTranslateDialog } from '@/components/admin/resume/ResumeTranslateDialog';
 import { UnsavedChangesDialog } from '@/components/admin/UnsavedChangesDialog';
 import { useConfirmDialog } from '@/components/admin/DeleteDialog';
+import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { ParsedResumeData } from '@/lib/pdf-resume-parser';
 import {
@@ -26,8 +30,7 @@ import {
   updateProfile,
   upsertSocialLink,
   deleteSocialLink,
-  reorderExperiences,
-  reorderEducation,
+  saveResumeBundle,
   createExperience,
   updateExperience,
   deleteExperience,
@@ -89,6 +92,7 @@ const toDateString = (d: unknown, precision: 'month' | 'day' = 'month'): string 
 
 interface AdminResumeClientProps {
   profile: any;
+  savedSectionLayout?: string;
   experiences: any[];
   socialLinks: any[];
   education: any[];
@@ -100,6 +104,7 @@ interface AdminResumeClientProps {
 
 export function AdminResumeClient({
   profile: initialProfile,
+  savedSectionLayout,
   experiences: initialExperiences,
   socialLinks: initialSocialLinks,
   education: initialEducation,
@@ -120,7 +125,7 @@ export function AdminResumeClient({
 
   // Last persisted snapshot of every collection. "Hoàn tác" restores this, and it moves
   // forward after every successful write (dialog saves hit the server immediately).
-  const baseline = useRef({
+  const baseline = useRef(structuredClone({
     profile: initialProfile,
     experiences: initialExperiences,
     education: initialEducation,
@@ -129,7 +134,7 @@ export function AdminResumeClient({
     spokenLanguages: initialSpokenLanguages,
     activities: initialActivities,
     skillsByCategory: initialSkillsByCategory,
-  });
+  }));
   type ListKey = 'experiences' | 'education' | 'socialLinks' | 'achievements' | 'spokenLanguages' | 'activities';
   const listSetters: Record<ListKey, React.Dispatch<React.SetStateAction<any[]>>> = {
     experiences: setExperiences,
@@ -150,17 +155,16 @@ export function AdminResumeClient({
   };
 
   // ── Dynamic Sections Layout State ──────────────────────────
+  const savedLayout = useRef(savedSectionLayout ?? initialProfile.interests);
   const [sectionLayout, setSectionLayout] = useState<ResumeSectionLayout>(() =>
-    parseSectionLayout(initialProfile.interests)
+    parseSectionLayout(savedSectionLayout ?? initialProfile.interests)
   );
 
   // ── UI Controls State ──────────────────────────────────────
   const [isEditMode, setIsEditMode] = useState(true);
   const [isSectionSidebarOpen, setIsSectionSidebarOpen] = useState(true);
-  // The section sidebar covers the canvas on phones; start it collapsed there
-  useEffect(() => {
-    if (window.matchMedia('(max-width: 767px)').matches) setIsSectionSidebarOpen(false);
-  }, []);
+  const isDesktop = useEditorDesktop();
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false);
   const [isConvertDialogOpen, setIsConvertDialogOpen] = useState(false);
   const [isTranslateDialogOpen, setIsTranslateDialogOpen] = useState(false);
@@ -326,6 +330,7 @@ export function AdminResumeClient({
     setHasUnsavedChanges(true);
     toast.info(`Đã cập nhật hiển thị của "${SECTION_META[id]?.label || id}"`);
   }, []);
+
 
   const handleResetLayout = useCallback(async () => {
     const ok = await confirm({
@@ -517,231 +522,80 @@ export function AdminResumeClient({
   );
 
   // ── Save All Uncommitted Changes ───────────────────────────
-  // Writes run first and queued deletions last, so a failure can never leave the CV emptier
-  // than before. Every created row adopts its real id immediately, which is what stops the
-  // next "Save All" from creating it again.
   const handleSaveAll = () => {
+    if (isSaving) return;
     startSavingTransition(async () => {
-      const merge = <T,>(done: T[], all: T[]): T[] => [...done, ...all.slice(done.length)];
-      const nowMonth = new Date().toISOString().slice(0, 7);
-
-      const nextProfile = { ...profile, interests: JSON.stringify(sectionLayout) };
-      const doneExp: any[] = [];
-      const doneEdu: any[] = [];
-      const doneAch: any[] = [];
-      const doneAct: any[] = [];
-      const doneLang: any[] = [];
-      const doneSocial: any[] = [];
-      const skillIdMap = new Map<string, string>();
-      const pendingDeletes = {
-        exp: [...deletedExpIds],
-        edu: [...deletedEduIds],
-        skill: [...deletedSkillIds],
-        lang: [...deletedLangIds],
-      };
-      let profileSaved = false;
-      let succeeded = false;
-
       try {
-        assertOk(await updateProfile(buildProfilePayload(nextProfile)), 'lưu thông tin hồ sơ');
-        profileSaved = true;
-
-        for (const exp of experiences) {
-          const payload = {
-            company: exp.company,
-            position: exp.position,
-            description: exp.description || undefined,
-            achievements: exp.achievements || undefined,
-            techStack: exp.techStack || undefined,
-            startDate: toDateString(exp.startDate) ?? nowMonth,
-            endDate: exp.isCurrent ? undefined : toDateString(exp.endDate),
-            isCurrent: exp.isCurrent ?? false,
-          };
-          if (isTempId(exp.id)) {
-            const res = await createExperience(payload);
-            assertOk(res, 'lưu kinh nghiệm');
-            doneExp.push({ ...exp, id: res.id as string });
-          } else {
-            assertOk(await updateExperience(exp.id, payload), 'lưu kinh nghiệm');
-            doneExp.push(exp);
-          }
+        const nowMonth = new Date().toISOString().slice(0, 7);
+        const layout = JSON.stringify(sectionLayout);
+        const result = await saveResumeBundle({
+          profile: buildProfilePayload(profile),
+          sectionLayout: layout,
+          experiences: experiences.map(exp => ({
+            id: exp.id, company: exp.company, position: exp.position,
+            description: exp.description ?? '', achievements: exp.achievements ?? '', techStack: exp.techStack ?? '',
+            startDate: toDateString(exp.startDate) ?? nowMonth, endDate: toDateString(exp.endDate), isCurrent: exp.isCurrent ?? false,
+          })),
+          education: education.map(edu => ({
+            id: edu.id, institution: edu.institution, degree: edu.degree, fieldOfStudy: edu.fieldOfStudy ?? '',
+            description: edu.description ?? '', gpa: edu.gpa ?? '',
+            startDate: toDateString(edu.startDate) ?? nowMonth, endDate: toDateString(edu.endDate), isCurrent: edu.isCurrent ?? false,
+          })),
+          achievements: achievements.map(item => ({
+            id: item.id, title: item.title, description: item.description ?? '', category: item.category ?? '',
+            date: toDateString(item.date, 'day'),
+          })),
+          activities: activities.map(item => ({
+            id: item.id, title: item.title, description: item.description ?? '', type: item.type ?? '',
+            startDate: toDateString(item.startDate, 'day'), endDate: toDateString(item.endDate, 'day'),
+          })),
+          languages: spokenLanguages.map(item => ({ id: item.id, language: item.language, level: item.level || 'Professional' })),
+          socialLinks: socialLinks.map(item => ({ id: item.id, platform: item.platform, url: item.url, iconName: item.iconName ?? undefined })),
+          skills: Object.entries(skillsByCategory).flatMap(([category, items]) =>
+            items.filter(item => isTempId(item.id)).map(item => ({ id: item.id, name: item.name, category: item.category ?? category }))),
+          removed: { exp: deletedExpIds, edu: deletedEduIds, skill: deletedSkillIds, lang: deletedLangIds },
+        });
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
         }
-
-        for (const edu of education) {
-          const payload = {
-            institution: edu.institution,
-            degree: edu.degree,
-            fieldOfStudy: edu.fieldOfStudy || undefined,
-            startDate: toDateString(edu.startDate) ?? nowMonth,
-            endDate: edu.isCurrent ? undefined : toDateString(edu.endDate),
-            isCurrent: edu.isCurrent ?? false,
-            gpa: edu.gpa || undefined,
-            description: edu.description || undefined,
-          };
-          if (isTempId(edu.id)) {
-            const res = await createEducation(payload);
-            assertOk(res, 'lưu học vấn');
-            doneEdu.push({ ...edu, id: res.id as string });
-          } else {
-            assertOk(await updateEducation(edu.id, payload), 'lưu học vấn');
-            doneEdu.push(edu);
-          }
-        }
-
-        // Inline edits on the canvas also touch achievements and activities
-        for (const ach of achievements) {
-          const payload = {
-            title: ach.title,
-            description: ach.description || undefined,
-            date: toDateString(ach.date, 'day'),
-            category: ach.category || undefined,
-          };
-          if (isTempId(ach.id)) {
-            const res = await createAchievement(payload);
-            assertOk(res, 'lưu thành tích');
-            doneAch.push({ ...ach, id: res.id as string });
-          } else {
-            assertOk(await updateAchievement(ach.id, payload), 'lưu thành tích');
-            doneAch.push(ach);
-          }
-        }
-
-        for (const act of activities) {
-          const payload = {
-            title: act.title,
-            description: act.description || undefined,
-            type: act.type || undefined,
-            startDate: toDateString(act.startDate, 'day'),
-            endDate: toDateString(act.endDate, 'day'),
-          };
-          if (isTempId(act.id)) {
-            const res = await createActivity(payload);
-            assertOk(res, 'lưu hoạt động');
-            doneAct.push({ ...act, id: res.id as string });
-          } else {
-            assertOk(await updateActivity(act.id, payload), 'lưu hoạt động');
-            doneAct.push(act);
-          }
-        }
-
-        for (const [cat, skillList] of Object.entries(skillsByCategory)) {
-          for (const sk of skillList) {
-            if (!isTempId(sk.id)) continue;
-            const res = await createSkill({
-              name: sk.name,
-              category: cat as any,
-              order: 0,
-            });
-            assertOk(res, `lưu kỹ năng ${sk.name}`);
-            skillIdMap.set(sk.id, res.id as string);
-          }
-        }
-
-        for (const lang of spokenLanguages) {
-          if (isTempId(lang.id)) {
-            const res = await createSpokenLanguage({
-              language: lang.language,
-              level: lang.level || 'Professional',
-            });
-            assertOk(res, `lưu ngoại ngữ ${lang.language}`);
-            doneLang.push({ ...lang, id: res.id as string });
-          } else {
-            doneLang.push(lang);
-          }
-        }
-
-        for (const social of socialLinks) {
-          if (isTempId(social.id)) {
-            const res = await upsertSocialLink(social.platform, social.url, social.iconName);
-            assertOk(res, `lưu liên kết ${social.platform}`);
-            doneSocial.push({ ...social, id: res.id as string });
-          } else {
-            doneSocial.push(social);
-          }
-        }
-
-        // Persist the on-screen order (Move up / down)
-        if (doneExp.length > 0) {
-          assertOk(await reorderExperiences(doneExp.map(e => e.id)), 'lưu thứ tự kinh nghiệm');
-        }
-        if (doneEdu.length > 0) {
-          assertOk(await reorderEducation(doneEdu.map(e => e.id)), 'lưu thứ tự học vấn');
-        }
-
-        // Deletions queued by a "replace" PDF import run last; failures stay queued for the next save
-        const tryDelete = async (ids: string[], del: (id: string) => Promise<{ ok: boolean }>) => {
-          const failed: string[] = [];
-          for (const id of ids) {
-            const ok = await del(id).then(r => r.ok, () => false);
-            if (!ok) failed.push(id);
-          }
-          return failed;
+        const persisted = <T extends { id: string },>(items: T[]) =>
+          items.map(item => result.ids[item.id] ? { ...item, id: result.ids[item.id] } : item);
+        const next = {
+          profile,
+          experiences: persisted(experiences),
+          education: persisted(education),
+          achievements: persisted(achievements),
+          activities: persisted(activities),
+          spokenLanguages: persisted(spokenLanguages),
+          socialLinks: persisted(socialLinks),
+          skillsByCategory: Object.fromEntries(Object.entries(skillsByCategory).map(([category, items]) => [category, persisted(items)])),
         };
-        pendingDeletes.exp = await tryDelete(pendingDeletes.exp, deleteExperience);
-        pendingDeletes.edu = await tryDelete(pendingDeletes.edu, deleteEducation);
-        pendingDeletes.skill = await tryDelete(pendingDeletes.skill, deleteSkill);
-        pendingDeletes.lang = await tryDelete(pendingDeletes.lang, deleteSpokenLanguage);
-        const failedDeletes =
-          pendingDeletes.exp.length +
-          pendingDeletes.edu.length +
-          pendingDeletes.skill.length +
-          pendingDeletes.lang.length;
-        if (failedDeletes > 0) {
-          throw new Error(
-            `Đã lưu thay đổi nhưng chưa xóa được ${failedDeletes} mục cũ. Hãy bấm "Lưu thay đổi" lần nữa.`
-          );
-        }
-        succeeded = true;
+        setExperiences(next.experiences);
+        setEducation(next.education);
+        setAchievements(next.achievements);
+        setActivities(next.activities);
+        setSpokenLanguages(next.spokenLanguages);
+        setSocialLinks(next.socialLinks);
+        setSkillsByCategory(next.skillsByCategory);
+        setDeletedExpIds([]);
+        setDeletedEduIds([]);
+        setDeletedSkillIds([]);
+        setDeletedLangIds([]);
+        baseline.current = structuredClone(next);
+        savedLayout.current = layout;
+        setHasUnsavedChanges(false);
+        toast.success('Đã lưu tất cả thay đổi trên CV.');
       } catch (error) {
         console.error('Error saving CV changes:', error);
-        toast.error(error instanceof Error ? error.message : 'Có lỗi xảy ra khi lưu thay đổi.');
-      } finally {
-        // Commit whatever did persist (real ids included) so nothing is created twice later
-        const finalProfile = profileSaved ? nextProfile : profile;
-        const finalExp = merge(doneExp, experiences);
-        const finalEdu = merge(doneEdu, education);
-        const finalAch = merge(doneAch, achievements);
-        const finalAct = merge(doneAct, activities);
-        const finalLang = merge(doneLang, spokenLanguages);
-        const finalSocial = merge(doneSocial, socialLinks);
-        const finalSkills = Object.fromEntries(
-          Object.entries(skillsByCategory).map(([cat, list]) => [
-            cat,
-            list.map(sk => (skillIdMap.has(sk.id) ? { ...sk, id: skillIdMap.get(sk.id) } : sk)),
-          ])
-        );
-        setProfile(finalProfile);
-        setExperiences(finalExp);
-        setEducation(finalEdu);
-        setAchievements(finalAch);
-        setActivities(finalAct);
-        setSpokenLanguages(finalLang);
-        setSocialLinks(finalSocial);
-        setSkillsByCategory(finalSkills);
-        setDeletedExpIds(pendingDeletes.exp);
-        setDeletedEduIds(pendingDeletes.edu);
-        setDeletedSkillIds(pendingDeletes.skill);
-        setDeletedLangIds(pendingDeletes.lang);
-
-        if (succeeded) {
-          baseline.current = {
-            profile: finalProfile,
-            experiences: finalExp,
-            education: finalEdu,
-            socialLinks: finalSocial,
-            achievements: finalAch,
-            spokenLanguages: finalLang,
-            activities: finalAct,
-            skillsByCategory: finalSkills,
-          };
-          setHasUnsavedChanges(false);
-          toast.success('Đã lưu tất cả thay đổi trên CV thành công!');
-        }
+        toast.error('Không thể lưu thay đổi trên CV.');
       }
     });
   };
 
   // ── Reset to Initial Data ──────────────────────────────────
+  useSaveShortcut(handleSaveAll, hasUnsavedChanges && !isSaving);
+
   const handleReset = async () => {
     const ok = await confirm({
       title: 'Hoàn tác thay đổi chưa lưu?',
@@ -749,7 +603,7 @@ export function AdminResumeClient({
       confirmLabel: 'Hoàn tác',
     });
     if (ok) {
-      const b = baseline.current;
+      const b = structuredClone(baseline.current);
       setProfile(b.profile);
       setExperiences(b.experiences);
       setEducation(b.education);
@@ -758,7 +612,7 @@ export function AdminResumeClient({
       setSpokenLanguages(b.spokenLanguages);
       setActivities(b.activities);
       setSkillsByCategory(b.skillsByCategory);
-      setSectionLayout(parseSectionLayout(b.profile.interests));
+      setSectionLayout(parseSectionLayout(savedLayout.current));
       setDeletedExpIds([]);
       setDeletedEduIds([]);
       setDeletedSkillIds([]);
@@ -780,6 +634,14 @@ export function AdminResumeClient({
   // Dialog saves hit the server immediately. Created rows adopt the real id returned by the
   // action (so "Save All" never re-creates them) and the restore baseline moves with them.
   const handleSaveDialogItem = async (type: ItemType, data: any) => {
+    if (isTempId(data.id)) {
+      const list = { experience: 'experiences', education: 'education', achievement: 'achievements', activity: 'activities', language: 'spokenLanguages', social: 'socialLinks' } as const;
+      if (type !== 'skill') {
+        listSetters[list[type]](items => items.map(item => item.id === data.id ? { ...item, ...data } : item));
+        setHasUnsavedChanges(true);
+        return;
+      }
+    }
     const replaceById = (next: any) => (prev: any[]) =>
       prev.map(item => (item.id === next.id ? { ...item, ...next } : item));
     const append = (next: any) => (prev: any[]) => [...prev, next];
@@ -1025,6 +887,30 @@ export function AdminResumeClient({
     }
   };
 
+  const sectionSidebar = (
+        <ResumeSectionSidebar
+          isOpen={!isDesktop || isSectionSidebarOpen}
+          onToggle={() => isDesktop ? setIsSectionSidebarOpen(prev => !prev) : setMobileSidebarOpen(false)}
+          sectionLayout={sectionLayout}
+          onMoveSection={handleMoveSection}
+          onSwitchSectionColumn={handleSwitchSectionColumn}
+          onToggleHideSection={handleToggleHideSection}
+          onResetLayout={handleResetLayout}
+          experienceCount={experiences.length}
+          educationCount={education.length}
+          skillsCount={Object.values(skillsByCategory).reduce((acc, arr) => acc + arr.length, 0)}
+          socialCount={socialLinks.length}
+          languageCount={spokenLanguages.length}
+          achievementCount={achievements.length}
+          activityCount={activities.length}
+          onOpenDialog={type => { setMobileSidebarOpen(false); handleOpenDialog(type); }}
+          onScrollToSection={id => { setMobileSidebarOpen(false); handleScrollToSection(id); }}
+          resumeUrl={profile.resumeUrl}
+          onOpenPdfDialog={() => setIsPdfDialogOpen(true)}
+          onOpenConvertDialog={() => setIsConvertDialogOpen(true)}
+        />
+  );
+
   return (
     <div className="h-full flex-1 flex flex-col min-h-0 overflow-hidden bg-muted/20">
       {/* ── Top Sticky WYSIWYG Toolbar ── */}
@@ -1053,30 +939,23 @@ export function AdminResumeClient({
       {/* ── Workspace Area: Section Sidebar on Left + Dedicated Canvas on Right ── */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left: Section Toolbox Sidebar */}
-        <ResumeSectionSidebar
-          isOpen={isSectionSidebarOpen}
-          onToggle={() => setIsSectionSidebarOpen(prev => !prev)}
-          sectionLayout={sectionLayout}
-          onMoveSection={handleMoveSection}
-          onSwitchSectionColumn={handleSwitchSectionColumn}
-          onToggleHideSection={handleToggleHideSection}
-          onResetLayout={handleResetLayout}
-          experienceCount={experiences.length}
-          educationCount={education.length}
-          skillsCount={Object.values(skillsByCategory).reduce((acc, arr) => acc + arr.length, 0)}
-          socialCount={socialLinks.length}
-          languageCount={spokenLanguages.length}
-          achievementCount={achievements.length}
-          activityCount={activities.length}
-          onOpenDialog={handleOpenDialog}
-          onScrollToSection={handleScrollToSection}
-          resumeUrl={profile.resumeUrl}
-          onOpenPdfDialog={() => setIsPdfDialogOpen(true)}
-          onOpenConvertDialog={() => setIsConvertDialogOpen(true)}
-        />
+        {isDesktop ? sectionSidebar : (
+          <>
+            <button type="button" onClick={() => setMobileSidebarOpen(true)}
+              className="absolute top-2 left-2 z-20 min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-medium">
+              Bố cục CV
+            </button>
+            <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+              <SheetContent side="left" className="w-[min(95vw,24rem)] max-w-none gap-0">
+                <SheetTitle className="sr-only">Bố cục CV</SheetTitle>
+                {sectionSidebar}
+              </SheetContent>
+            </Sheet>
+          </>
+        )}
 
         {/* Right: Isolated Scrollable Canvas Viewport */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 flex flex-col items-center scroll-smooth bg-muted/30">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-16 pb-6 lg:pt-6 flex flex-col items-center scroll-smooth bg-muted/30">
           {/* Visual Helper Banner */}
           {isEditMode && (
             <div className="w-full max-w-5xl mb-6">
@@ -1120,6 +999,10 @@ export function AdminResumeClient({
               activePage={activePage}
               viewMode={viewMode}
               onUpdateProfile={handleUpdateProfile}
+              onUpdateItem={(list, id, patch) => {
+                listSetters[list](items => items.map(item => item.id === id ? { ...item, ...patch } : item));
+                setHasUnsavedChanges(true);
+              }}
               onOpenDialog={handleOpenDialog}
               onDeleteItem={handleDeleteItem}
               onMoveItem={handleMoveItem}

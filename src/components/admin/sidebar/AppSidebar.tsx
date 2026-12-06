@@ -14,6 +14,7 @@ import {
   Images,
   ChartLine,
 } from 'lucide-react';
+import { AdminCommandPalette } from '@/components/admin/AdminCommandPalette';
 import Link from 'next/link';
 import Image from 'next/image';
 
@@ -129,11 +130,9 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export function AppSidebar({
-  userEmail,
-  userName,
+export function AppSidebar({ userEmail, userName, posts, draftCount, unreadCount,
   ...props
-}: React.ComponentProps<typeof Sidebar> & { userEmail: string; userName: string }) {
+ }: React.ComponentProps<typeof Sidebar> & { userEmail: string; userName: string; posts?: { id: string; title: string }[]; draftCount?: number; unreadCount?: number }) {
   return (
     <Sidebar
       collapsible="icon"
@@ -158,7 +157,12 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="px-1 py-2">
-        <NavMain groups={navGroups} />
+        <AdminCommandPalette links={navGroups.flatMap(group => group.items.flatMap(item => [item, ...(item.items ?? [])].map(({ title, url }) => ({ title, url })))).filter((item, index, list) => list.findIndex(link => link.url === item.url) === index)} posts={posts ?? []} />
+        <NavMain groups={navGroups.map(group => ({
+          ...group,
+          items: group.items.map(item => ({ ...item, badge: item.url.endsWith('/blogs') ? draftCount || undefined
+            : item.url.endsWith('/contacts') ? unreadCount || undefined : item.badge })),
+        }))} />
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border/80 pt-2">

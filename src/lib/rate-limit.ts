@@ -7,11 +7,12 @@ interface RateLimitRecord {
 const rateLimitStore = new Map<string, RateLimitRecord>();
 
 // Periodic garbage collection to prevent memory leaks in long-running processes
+const MAX_RECORDS = 10_000;
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // Run every 5 minutes
 let lastCleanup = Date.now();
 
 function cleanupExpiredRecords(now: number): void {
-  if (now - lastCleanup < CLEANUP_INTERVAL_MS && rateLimitStore.size < 1000) {
+  if (now - lastCleanup < CLEANUP_INTERVAL_MS && rateLimitStore.size < MAX_RECORDS) {
     return;
   }
   lastCleanup = now;
@@ -38,6 +39,7 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
   const record = rateLimitStore.get(key);
 
   if (!record || now > record.resetAt) {
+    if (rateLimitStore.size >= MAX_RECORDS) return false;
     // New window
     rateLimitStore.set(key, {
       count: 1,
@@ -65,7 +67,7 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
 export function getClientIp(req: Request): string {
   const headers = req.headers;
   const candidates = [
-    headers.get('x-vercel-forwarded-for'),
+    process.env.VERCEL === '1' ? headers.get('x-vercel-forwarded-for') : null,
     headers.get('x-forwarded-for'),
     headers.get('x-real-ip'),
     headers.get('cf-connecting-ip'),
@@ -107,7 +109,7 @@ export const RATE_LIMIT_PRESETS = {
 export function isSafePublicUrl(urlString: string): boolean {
   try {
     const url = new URL(urlString);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) return false;
     const hostname = url.hostname.toLowerCase();
     if (
       hostname === 'localhost' ||
@@ -115,10 +117,13 @@ export function isSafePublicUrl(urlString: string): boolean {
       hostname.startsWith('0.') || // 0.0.0.0/8 ("this" network)
       hostname.startsWith('127.') || // Loopback 127.0.0.0/8
       hostname === '::1' ||
+      hostname === '[::]' ||
       hostname === '[::1]' ||
       hostname.startsWith('[::ffff:') || // IPv4-mapped IPv6
       hostname.startsWith('[fc') || // IPv6 unique-local fc00::/7
       hostname.startsWith('[fd') ||
+      (hostname.startsWith('[') && !/^\[[23][0-9a-f]{3}:/i.test(hostname)) ||
+      hostname.startsWith('[2001:db8:') ||
       hostname.startsWith('[fe80') || // IPv6 link-local
       hostname.startsWith('10.') ||
       hostname.startsWith('192.168.') ||
@@ -130,6 +135,9 @@ export function isSafePublicUrl(urlString: string): boolean {
     ) {
       return false;
     }
+
+    const firstOctet = Number(hostname.split('.')[0]);
+    if (firstOctet >= 224 || hostname.startsWith('198.18.') || hostname.startsWith('198.19.')) return false;
 
     // Carrier-grade NAT 100.64.0.0/10
     const octets = hostname.split('.');

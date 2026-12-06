@@ -1,3 +1,4 @@
+import { isSameOrigin } from '@/lib/request-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
@@ -12,6 +13,7 @@ const VISITOR_COOKIE = 'blog_visitor_id';
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
 export async function POST(req: NextRequest, { params }: Params) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     const ip = getClientIp(req);
 
@@ -70,6 +72,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         maxAge: 60 * 60 * 24 * 365, // 1 year
         sameSite: 'lax',
         httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
       });
     }
     if (existing) return res;
@@ -80,17 +83,19 @@ export async function POST(req: NextRequest, { params }: Params) {
     const rows = [{ blogId, identifier, ipAddress: sha256(ip), userAgent: userAgent.slice(0, 255) || undefined }];
     if (newVisitorId) rows.push({ ...rows[0], identifier: newVisitorId });
 
-    const [, updatedBlog] = await prisma.$transaction([
-      prisma.blogView.createMany({ data: rows, skipDuplicates: true }),
-      prisma.blog.update({
+    const updatedBlog = await prisma.$transaction(async tx => {
+      const primary = await tx.blogView.createMany({ data: [rows[0]], skipDuplicates: true });
+      if (!primary.count) return null;
+      if (rows.length > 1) await tx.blogView.createMany({ data: rows.slice(1), skipDuplicates: true });
+      return tx.blog.update({
         where: { id: blogId },
         data: { viewCount: { increment: 1 } },
         select: { viewCount: true },
-      }),
-    ]);
+      });
+    });
 
     return NextResponse.json(
-      { ok: true, isNewView: true, counted: true, viewCount: updatedBlog.viewCount },
+      { ok: true, isNewView: Boolean(updatedBlog), counted: Boolean(updatedBlog), viewCount: updatedBlog?.viewCount },
       { headers: res.headers }
     );
   } catch (error: unknown) {

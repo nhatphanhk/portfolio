@@ -1,3 +1,4 @@
+import { isSameOrigin } from '@/lib/request-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkRateLimit, getClientIp, RATE_LIMIT_PRESETS } from '@/lib/rate-limit';
@@ -17,6 +18,7 @@ const contactSchema = z.object({
  * and show up in the admin inbox. Email notification is still a TODO.
  */
 export async function POST(req: NextRequest) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     // Get client IP for logging and rate limiting
     const ip = getClientIp(req);

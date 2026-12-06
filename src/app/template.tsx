@@ -16,7 +16,9 @@ export default function Template({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="page-enter">
+    <div ref={ref} className="page-enter" onAnimationEnd={event => {
+      if (event.target === event.currentTarget) event.currentTarget.style.animation = 'none';
+    }}>
       {children}
     </div>
   );

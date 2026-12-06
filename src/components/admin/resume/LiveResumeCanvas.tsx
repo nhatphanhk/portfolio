@@ -145,6 +145,7 @@ interface LiveResumeCanvasProps {
   isEditMode: boolean;
   activePage: number;
   viewMode: 'stack' | 'paged';
+  onUpdateItem: (list: 'experiences' | 'education' | 'achievements' | 'activities', id: string, patch: Record<string, string>) => void;
   onUpdateProfile: (field: string, value: any) => void;
   onOpenDialog: (type: ItemType, item?: any) => void;
   onDeleteItem: (type: ItemType, id: string) => void;
@@ -173,6 +174,7 @@ export function LiveResumeCanvas({
   activePage,
   viewMode,
   onUpdateProfile,
+  onUpdateItem,
   onOpenDialog,
   onDeleteItem,
   onMoveItem,
@@ -656,8 +658,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={edu.institution}
                       onChange={v => {
-                        edu.institution = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('education', edu.id, { institution: v });
                       }}
                       placeholder="Tên trường Đại học / Học viện"
                     />
@@ -681,8 +682,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={edu.degree}
                       onChange={v => {
-                        edu.degree = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('education', edu.id, { degree: v });
                       }}
                       placeholder="Bằng cấp (VD: Bachelor of Science)"
                     />
@@ -693,8 +693,7 @@ export function LiveResumeCanvas({
                           isEditMode={isEditMode}
                           value={edu.fieldOfStudy}
                           onChange={v => {
-                            edu.fieldOfStudy = v;
-                            onUpdateProfile('_touch', Date.now());
+                            onUpdateItem('education', edu.id, { fieldOfStudy: v });
                           }}
                           placeholder="Chuyên ngành"
                         />
@@ -708,8 +707,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={edu.gpa || ''}
                         onChange={v => {
-                          edu.gpa = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('education', edu.id, { gpa: v });
                         }}
                         placeholder="GPA..."
                       />
@@ -725,8 +723,7 @@ export function LiveResumeCanvas({
                     isEditMode={isEditMode}
                     value={edu.description || ''}
                     onChange={v => {
-                      edu.description = v;
-                      onUpdateProfile('_touch', Date.now());
+                      onUpdateItem('education', edu.id, { description: v });
                     }}
                     placeholder="Môn học tiêu biểu, đề tài nghiên cứu hoặc thành tích..."
                     className="text-xs sm:text-sm md:text-[13.5px] font-serif text-gray-700 leading-relaxed mt-1 block text-justify"
@@ -818,8 +815,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={exp.company}
                         onChange={v => {
-                          exp.company = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('experiences', exp.id, { company: v });
                         }}
                         placeholder="Tên công ty / Tổ chức"
                       />
@@ -850,8 +846,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={exp.position}
                         onChange={v => {
-                          exp.position = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('experiences', exp.id, { position: v });
                         }}
                         placeholder="Vị trí / Chức danh"
                       />
@@ -871,8 +866,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={exp.description || ''}
                       onChange={v => {
-                        exp.description = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('experiences', exp.id, { description: v });
                       }}
                       placeholder="Mô tả phạm vi trách nhiệm tổng quát..."
                       className="text-xs sm:text-sm md:text-[13.5px] font-serif text-gray-700 leading-relaxed mt-1 block text-justify"
@@ -1031,8 +1025,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={ach.title}
                       onChange={v => {
-                        ach.title = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('achievements', ach.id, { title: v });
                       }}
                       placeholder="Tên giải thưởng / thành tích"
                     />
@@ -1044,8 +1037,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={ach.description || ''}
                         onChange={v => {
-                          ach.description = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('achievements', ach.id, { description: v });
                         }}
                         placeholder="Đơn vị trao giải hoặc chi tiết thành tích..."
                       />
@@ -1092,8 +1084,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={act.title}
                       onChange={v => {
-                        act.title = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('activities', act.id, { title: v });
                       }}
                       placeholder="Tên hoạt động / Dự án cộng đồng"
                     />
@@ -1123,8 +1114,7 @@ export function LiveResumeCanvas({
                     isEditMode={isEditMode}
                     value={act.description || ''}
                     onChange={v => {
-                      act.description = v;
-                      onUpdateProfile('_touch', Date.now());
+                      onUpdateItem('activities', act.id, { description: v });
                     }}
                     placeholder="Mô tả vai trò đóng góp và kết quả..."
                     className="text-xs sm:text-sm md:text-[13.5px] font-serif text-gray-700 leading-relaxed mt-1 block text-justify"
@@ -1298,6 +1288,10 @@ export function LiveResumeCanvas({
             <h3 className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-4">
               {pageNumber === 1 ? 'Experience' : 'Experience (Continued)'}
             </h3>
+            {isEditMode && <button type="button" onClick={() => onOpenDialog('experience')}
+              className="mb-3 rounded border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:text-blue-700">
+              Thêm kinh nghiệm
+            </button>}
             <div className="space-y-6">
               {expsToRender.map((exp: any, expIdx: number) => {
                 const bulletPoints = (exp.achievements || '')
@@ -1365,8 +1359,7 @@ export function LiveResumeCanvas({
                           isEditMode={isEditMode}
                           value={exp.position}
                           onChange={v => {
-                            exp.position = v;
-                            onUpdateProfile('_touch', Date.now());
+                            onUpdateItem('experiences', exp.id, { position: v });
                           }}
                           placeholder="Vị trí / Chức danh"
                         />
@@ -1387,8 +1380,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={exp.company}
                         onChange={v => {
-                          exp.company = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('experiences', exp.id, { company: v });
                         }}
                         placeholder="Tên công ty"
                       />
@@ -1401,8 +1393,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={exp.description || ''}
                         onChange={v => {
-                          exp.description = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('experiences', exp.id, { description: v });
                         }}
                         placeholder="Mô tả công việc..."
                         className="text-xs text-gray-500 leading-relaxed block"
@@ -1487,6 +1478,10 @@ export function LiveResumeCanvas({
             <h3 className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-4">
               Education & Credentials
             </h3>
+            {isEditMode && <button type="button" onClick={() => onOpenDialog('education')}
+              className="mb-3 rounded border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:text-blue-700">
+              Thêm học vấn
+            </button>}
             <div className="space-y-4">
               {edusToRender.map((edu: any, eduIdx: number) => (
                 <div
@@ -1543,8 +1538,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={edu.degree}
                         onChange={v => {
-                          edu.degree = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('education', edu.id, { degree: v });
                         }}
                         placeholder="Bằng cấp"
                       />
@@ -1555,8 +1549,7 @@ export function LiveResumeCanvas({
                             isEditMode={isEditMode}
                             value={edu.fieldOfStudy}
                             onChange={v => {
-                              edu.fieldOfStudy = v;
-                              onUpdateProfile('_touch', Date.now());
+                              onUpdateItem('education', edu.id, { fieldOfStudy: v });
                             }}
                             placeholder="Chuyên ngành"
                           />
@@ -1574,8 +1567,7 @@ export function LiveResumeCanvas({
                       isEditMode={isEditMode}
                       value={edu.institution}
                       onChange={v => {
-                        edu.institution = v;
-                        onUpdateProfile('_touch', Date.now());
+                        onUpdateItem('education', edu.id, { institution: v });
                       }}
                       placeholder="Tên trường / học viện"
                     />
@@ -1588,8 +1580,7 @@ export function LiveResumeCanvas({
                         isEditMode={isEditMode}
                         value={edu.gpa || ''}
                         onChange={v => {
-                          edu.gpa = v;
-                          onUpdateProfile('_touch', Date.now());
+                          onUpdateItem('education', edu.id, { gpa: v });
                         }}
                         placeholder="GPA..."
                       />

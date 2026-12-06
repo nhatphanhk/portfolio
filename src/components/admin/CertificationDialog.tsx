@@ -1,5 +1,6 @@
 'use client';
 
+import { MediaPickerField } from '@/components/admin/MediaPickerField';
 import { useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,6 +16,7 @@ const schema = z.object({
   expiryDate: z.string().optional(),
   credentialId: z.string().max(255, 'Tối đa 255 ký tự').optional(),
   credentialUrl: z.string().url('URL không hợp lệ').optional().or(z.literal('')),
+  logoUrl: z.url().optional().or(z.literal('')),
   description: z.string().max(1000, 'Mô tả tối đa 1000 ký tự').optional(),
   status: z.enum(['ACTIVE', 'EXPIRED']),
 });
@@ -31,7 +33,7 @@ interface CertDialogProps {
 export function CertificationDialog({ mode, open, onOpenChange, initialData }: CertDialogProps) {
   const [isPending, startTransition] = useTransition();
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormData>({
+  const { register, handleSubmit, setValue, watch, formState: { errors }, reset } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: initialData?.name ?? '',
@@ -40,6 +42,7 @@ export function CertificationDialog({ mode, open, onOpenChange, initialData }: C
       expiryDate: initialData?.expiryDate ?? '',
       credentialId: initialData?.credentialId ?? '',
       credentialUrl: initialData?.credentialUrl ?? '',
+      logoUrl: initialData?.logoUrl ?? '',
       description: initialData?.description ?? '',
       status: initialData?.status ?? 'ACTIVE',
     },
@@ -71,6 +74,8 @@ export function CertificationDialog({ mode, open, onOpenChange, initialData }: C
         </DialogHeader>
 
         <form id="cert-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4 py-2">
+          <MediaPickerField label="Logo chứng chỉ" value={watch('logoUrl')} fileType="certification"
+              onChange={url => setValue('logoUrl', url, { shouldDirty: true, shouldValidate: true })} error={errors.logoUrl?.message} />
           <div>
             <label htmlFor="cert-name" className="block text-sm font-medium mb-1">Tên chứng chỉ *</label>
             <input id="cert-name" {...register('name')} placeholder="AWS Solutions Architect" className="w-full px-3 py-2 rounded-lg border border-border bg-card text-foreground shadow-xs text-sm focus:outline-none focus:ring-2 focus:ring-ring" />

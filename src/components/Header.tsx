@@ -1,12 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useTheme } from 'next-themes';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Menu,
+  Search,
+  Sun,
+  Moon,
   X,
   FileText,
   BookOpen,
@@ -20,6 +23,7 @@ import {
 } from 'lucide-react';
 import { NAV_LINKS } from '@/lib/constants';
 import { useLanguage } from '@/lib/i18n/context';
+import { OPEN_PUBLIC_SEARCH } from '@/components/ui/CommandPalette';
 import { LanguageToggle } from '@/components/ui/LanguageToggle';
 
 const NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -40,9 +44,11 @@ const NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
  */
 const Header = () => {
   const pathname = usePathname();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  const { resolvedTheme, setTheme } = useTheme();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -93,6 +99,36 @@ const Header = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const desktop = window.matchMedia('(min-width: 1280px)');
+    const closeOnDesktop = () => { if (desktop.matches) setIsMobileMenuOpen(false); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const trap = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        document.getElementById('mobile-menu-toggle')?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = [...(headerRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled])') ?? [])]
+        .filter(item => item.getClientRects().length > 0);
+      const target = event.shiftKey ? items.at(-1) : items[0];
+      const boundary = event.shiftKey ? items[0] : items.at(-1);
+      if (target && (document.activeElement === boundary || !headerRef.current?.contains(document.activeElement))) {
+        event.preventDefault();
+        target.focus();
+      }
+    };
+    document.addEventListener('keydown', trap);
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', trap);
+      desktop.removeEventListener('change', closeOnDesktop);
+    };
+  }, [isMobileMenuOpen]);
+
   const isItemActive = (href: string) => {
     if (href === '/blog') {
       return (
@@ -106,6 +142,25 @@ const Header = () => {
     return pathname === href || (href !== '/' && pathname.startsWith(href));
   };
 
+  const headerControls = (
+    <div className="flex shrink-0 items-center gap-1">
+      <button type="button" aria-label={t('commandPalette.title')}
+        onClick={() => {
+          setIsMobileMenuOpen(false);
+          window.dispatchEvent(new Event(OPEN_PUBLIC_SEARCH));
+        }}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium text-foreground hover:bg-muted">
+        <Search className="size-4" aria-hidden="true" />
+        <span className="hidden 2xl:inline">{t('commandPalette.title')}</span>
+      </button>
+      <button type="button" aria-label={locale === 'vi' ? 'Đổi giao diện sáng hoặc tối' : 'Toggle light or dark theme'}
+        onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground hover:bg-muted">
+        {mounted && resolvedTheme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      </button>
+    </div>
+  );
+
   const headerContent = (
     <>
       {/* Mobile Drawer Backdrop Overlay */}
@@ -116,8 +171,8 @@ const Header = () => {
           aria-hidden="true"
         />
       )}
-      <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ease-in-out ${
+      <header ref={headerRef}
+        className={`print:hidden fixed top-0 left-0 right-0 z-50 transition-all duration-300 ease-in-out ${
           isDarkHero
             ? 'bg-transparent'
             : 'backdrop-blur-md border-b border-border/80 shadow-sm'
@@ -126,12 +181,11 @@ const Header = () => {
           isDarkHero
             ? {}
             : {
-                background: 'oklch(0.98 0.01 85 / 93%)',
-                borderColor: 'oklch(0.88 0.03 80 / 80%)',
+                background: 'color-mix(in oklch, var(--card) 93%, transparent)',
               }
         }
       >
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav aria-label={locale === 'vi' ? 'Điều hướng chính' : 'Main navigation'} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16 min-w-0">
           {/* ── Brand Logo & Eye-Catching Name ── */}
           <Link
@@ -167,7 +221,7 @@ const Header = () => {
             {/* Eye-Catching Name Typography */}
             <div className="flex items-center gap-1.5">
               <span
-                className={`text-lg font-black tracking-tight transition-colors ${isDarkHero ? 'text-white' : 'text-slate-900'
+                className={`text-lg font-black tracking-tight transition-colors ${isDarkHero ? 'text-white' : 'text-foreground'
                   }`}
                 style={{
                   textShadow: isDarkHero
@@ -225,19 +279,21 @@ const Header = () => {
             })}
 
             {/* Language Switcher (Desktop) */}
+            {headerControls}
             <LanguageToggle isDarkHero={isDarkHero} className="ml-1" />
           </div>
 
           {/* ── Mobile Actions (Language Toggle & Menu Button) ── */}
           <div className="flex xl:hidden items-center gap-2">
+            {headerControls}
             <LanguageToggle isDarkHero={isDarkHero} />
             <button
               id="mobile-menu-toggle"
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className={`p-2 rounded-xl border transition-all duration-200 ${isDarkHero
+              className={`min-h-11 min-w-11 p-2 rounded-xl border transition-all duration-200 ${isDarkHero
                 ? 'bg-white/10 border-white/20 text-white hover:bg-white/20'
-                : 'bg-black/5 border-black/10 text-gray-900 hover:bg-black/10'
+                : 'bg-muted border-border text-foreground hover:bg-muted/80'
                 }`}
               aria-label={isMobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={isMobileMenuOpen}
@@ -263,7 +319,7 @@ const Header = () => {
           <div
             className={`p-3 rounded-2xl border shadow-2xl flex flex-col gap-1.5 ${isDarkHero
               ? 'bg-slate-950/95 backdrop-blur-2xl border-white/20 text-white shadow-[0_12px_40px_rgba(0,0,0,0.8)]'
-              : 'bg-white/95 backdrop-blur-2xl border-black/10 text-gray-900 shadow-xl'
+              : 'bg-card backdrop-blur-2xl border-border text-foreground shadow-xl'
               }`}
           >
             {NAV_LINKS.map(item => {
@@ -312,10 +368,6 @@ const Header = () => {
     </header>
   </>
   );
-
-  if (mounted && typeof document !== 'undefined') {
-    return createPortal(headerContent, document.body);
-  }
 
   return headerContent;
 };

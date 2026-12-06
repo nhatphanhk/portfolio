@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { ensureAdmin } from '@/lib/auth-utils';
 import { cache } from 'react';
@@ -249,7 +249,7 @@ export async function saveSiteContentBundle(bundle: {
       },
     });
 
-    revalidateTag('site-content', 'max');
+    updateTag('site-content');
     revalidatePath('/');
     revalidatePath('/nhatphanhk102/landing');
     return { ok: true };

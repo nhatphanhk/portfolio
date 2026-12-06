@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
-import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { LanguageProvider } from '@/lib/i18n/context';
 import { Analytics } from '@vercel/analytics/react';
@@ -18,13 +17,13 @@ export const viewport: Viewport = {
 
 const inter = Inter({
   variable: '--font-inter',
-  subsets: ['latin'],
+  subsets: ['latin', 'vietnamese'],
   display: 'swap',
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: '--font-jetbrains-mono',
-  subsets: ['latin'],
+  subsets: ['latin', 'vietnamese'],
   display: 'swap',
 });
 
@@ -65,11 +64,10 @@ export default async function RootLayout({
   return (
     <html lang={locale} suppressHydrationWarning>
       <body className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}>
-        <ThemeProvider attribute="class" forcedTheme="light" disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="light" disableTransitionOnChange>
           <LanguageProvider initialLocale={locale}>
             {children}
             <Toaster position="bottom-right" />
-            <CommandPalette />
             <Analytics />
             <SpeedInsights />
           </LanguageProvider>

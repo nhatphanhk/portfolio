@@ -14,13 +14,7 @@ export interface TranslationResult {
   error?: string;
 }
 
-const CANDIDATE_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-flash-latest',
-  'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.5-flash',
-];
+import { createGeminiClient, GEMINI_MODELS, generateGeminiJsonText } from './gemini-client';
 
 import { isUnrecoverableGeminiError } from './gemini-errors.ts';
 export { isUnrecoverableGeminiError };
@@ -82,35 +76,14 @@ ${hasContent ? rawContent : '(No content)'}
 
   let lastErrorMessage = 'Unknown error';
 
-  for (const model of CANDIDATE_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const client = createGeminiClient(apiKey);
+  const deadline = Date.now() + Math.min(timeoutMs, 55_000);
+  for (const model of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 8192,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        lastErrorMessage = data.error?.message || `HTTP ${res.status}: ${res.statusText}`;
-        console.warn(`Gemini model ${model} failed (${lastErrorMessage})`);
-        if (isUnrecoverableGeminiError(res.status, data)) {
-          console.warn(`Encountered unrecoverable Gemini error (${lastErrorMessage}), aborting model fallback cycle.`);
-          break;
-        }
-        continue;
-      }
-
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const attemptTimeout = model === GEMINI_MODELS[0] ? Math.floor(remaining * 0.65) : remaining;
+      const rawText = await generateGeminiJsonText(client, model, prompt, Math.max(1, attemptTimeout));
       if (!rawText) {
         lastErrorMessage = `Model ${model} returned empty content`;
         continue;
@@ -121,14 +94,6 @@ ${hasContent ? rawContent : '(No content)'}
         .replace(/^```json\s*/i, '')
         .replace(/\s*```$/i, '')
         .trim();
-
-      const finishReason = data.candidates?.[0]?.finishReason;
-      if (finishReason && finishReason !== 'STOP') {
-        // MAX_TOKENS / SAFETY / RECITATION → the JSON is cut off or missing; try the next model
-        lastErrorMessage = `Model ${model} stopped early (${finishReason})`;
-        console.warn(lastErrorMessage);
-        continue;
-      }
 
       let parsed: Partial<TranslatedBlogData> = {};
       try {
@@ -166,7 +131,7 @@ ${hasContent ? rawContent : '(No content)'}
     } catch (err: any) {
       lastErrorMessage = err.message || 'Connection failed';
       console.warn(`Gemini model ${model} exception (${lastErrorMessage})`);
-      if (isUnrecoverableGeminiError(0, { message: err.message })) {
+      if (isUnrecoverableGeminiError(err.status ?? 0, { message: err.message })) {
         break;
       }
     }
@@ -292,6 +257,7 @@ export async function saveEntityTranslationToDb(
   entityId: string,
   data: {
     title?: string | null;
+    tagline?: string | null;
     description?: string | null;
     excerpt?: string | null;
     content?: string | null;
@@ -299,32 +265,23 @@ export async function saveEntityTranslationToDb(
   locale: string = 'en'
 ): Promise<boolean> {
   try {
-    if (data.content) data = { ...data, content: sanitizeRichHtml(data.content) };
-    await prisma.contentTranslation.upsert({
-      where: {
-        entityType_entityId_locale: {
-          entityType,
-          entityId,
-          locale,
-        },
-      },
-      create: {
-        entityType,
-        entityId,
-        locale,
-        title: data.title ?? undefined,
-        description: data.description ?? undefined,
-        excerpt: data.excerpt ?? undefined,
-        content: data.content ?? undefined,
-      },
-      update: {
-        title: data.title ?? undefined,
-        description: data.description ?? undefined,
-        excerpt: data.excerpt ?? undefined,
-        content: data.content ?? undefined,
-        updatedAt: new Date(),
-      },
+    const fields = {
+      title: data.title ?? undefined,
+      description: data.description ?? undefined,
+      excerpt: data.excerpt ?? undefined,
+      content: data.content ? sanitizeRichHtml(data.content) : data.content ?? undefined,
+    };
+    const save = (type: string, values: typeof fields | { title: string | null }) => prisma.contentTranslation.upsert({
+      where: { entityType_entityId_locale: { entityType: type, entityId, locale } },
+      create: { entityType: type, entityId, locale, ...values },
+      update: values,
     });
+    const write = save(entityType, fields);
+    if (entityType === 'profile' && data.tagline !== undefined) {
+      await prisma.$transaction([write, save('profile_tagline', { title: data.tagline })]);
+    } else {
+      await write;
+    }
     return true;
   } catch (err) {
     console.error(`Error saving ${entityType} translation to DB:`, err);
@@ -341,7 +298,11 @@ export async function getEntityTranslationFromDb(
   locale: string = 'en'
 ) {
   try {
-    return await prisma.contentTranslation.findUnique({
+    if (entityType === 'profile') {
+      const rows = await getProfileTranslationRows(entityId);
+      return rows.find(row => row.locale === locale) ?? null;
+    }
+    const row = await prisma.contentTranslation.findUnique({
       where: {
         entityType_entityId_locale: {
           entityType,
@@ -350,10 +311,19 @@ export async function getEntityTranslationFromDb(
         },
       },
     });
+    return row ? { ...row, tagline: null } : null;
   } catch (err) {
     console.error(`Error fetching ${entityType} translation from DB:`, err);
     return null;
   }
+}
+
+export async function getProfileTranslationRows(entityId: string) {
+  const rows = await prisma.contentTranslation.findMany({
+    where: { entityId, entityType: { in: ['profile', 'profile_tagline'] } },
+  });
+  const taglines = new Map(rows.filter(row => row.entityType === 'profile_tagline').map(row => [row.locale, row.title]));
+  return rows.filter(row => row.entityType === 'profile').map(row => ({ ...row, tagline: taglines.get(row.locale) ?? null }));
 }
 
 /**
@@ -402,35 +372,14 @@ async function runGeminiJsonPrompt<T>(
 
   let lastErrorMessage = 'Unknown error';
 
-  for (const model of CANDIDATE_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const client = createGeminiClient(apiKey);
+  const deadline = Date.now() + Math.min(timeoutMs, 55_000);
+  for (const model of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 8192,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        lastErrorMessage = data.error?.message || `HTTP ${res.status}: ${res.statusText}`;
-        console.warn(`Gemini model ${model} failed (${lastErrorMessage})`);
-        if (isUnrecoverableGeminiError(res.status, data)) {
-          console.warn(`Encountered unrecoverable Gemini error (${lastErrorMessage}), aborting model fallback cycle.`);
-          break;
-        }
-        continue;
-      }
-
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const attemptTimeout = model === GEMINI_MODELS[0] ? Math.floor(remaining * 0.65) : remaining;
+      const rawText = await generateGeminiJsonText(client, model, prompt, Math.max(1, attemptTimeout));
       if (!rawText) {
         lastErrorMessage = `Model ${model} returned empty content`;
         continue;
@@ -446,7 +395,7 @@ async function runGeminiJsonPrompt<T>(
     } catch (err: any) {
       lastErrorMessage = err.message || 'Connection failed';
       console.warn(`Gemini model ${model} exception (${lastErrorMessage})`);
-      if (isUnrecoverableGeminiError(0, { message: err.message })) {
+      if (isUnrecoverableGeminiError(err.status ?? 0, { message: err.message })) {
         break;
       }
     }

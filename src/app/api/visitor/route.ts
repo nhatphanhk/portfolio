@@ -1,3 +1,4 @@
+import { isSameOrigin } from '@/lib/request-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ const visitorSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     const ip = getClientIp(req);
 

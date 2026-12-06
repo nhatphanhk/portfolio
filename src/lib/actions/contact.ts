@@ -20,14 +20,14 @@ export async function updateContactStatus(
     data: { status: parsed.data },
   });
 
-  revalidatePath('/nhatphanhk102/contacts');
+  revalidatePath('/nhatphanhk102', 'layout');
   return { ok: true };
 }
 
 export async function deleteContact(id: string) {
   await ensureAdmin();
   await prisma.contact.delete({ where: { id } });
-  revalidatePath('/nhatphanhk102/contacts');
+  revalidatePath('/nhatphanhk102', 'layout');
   return { ok: true };
 }
 
@@ -51,5 +51,16 @@ export async function deleteVisitorLog(id: string) {
   await ensureAdmin();
   await prisma.contact.delete({ where: { id } });
   revalidatePath('/nhatphanhk102/visitors');
+  return { ok: true };
+}
+
+export async function updateSelectedMessages(ids: string[], operation: 'read' | 'delete') {
+  await ensureAdmin();
+  const parsed = z.object({ ids: z.string().min(1).array().nonempty(), operation: z.enum(['read', 'delete']) }).safeParse({ ids, operation });
+  if (!parsed.success) return { ok: false };
+  const where = { id: { in: parsed.data.ids }, type: 'MESSAGE' as const };
+  if (parsed.data.operation === 'delete') await prisma.contact.deleteMany({ where });
+  else await prisma.contact.updateMany({ where: { ...where, status: 'UNREAD' }, data: { status: 'READ' } });
+  revalidatePath('/nhatphanhk102', 'layout');
   return { ok: true };
 }

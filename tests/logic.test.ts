@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { slugifyTag } from '../src/lib/utils.ts';
 import { checkRateLimit, RATE_LIMIT_PRESETS } from '../src/lib/rate-limit.ts';
 
 test('Logic & Concurrency: Blog View Tracking error handling', async (t) => {
@@ -87,4 +88,8 @@ test('Logic: Sitemap URL construction logic', async (t) => {
     assert.equal(seriesRoutes[0].changeFrequency, 'weekly');
     assert.equal(seriesRoutes[0].priority, 0.6);
   });
+});
+
+test('technical tag slugs retain distinct language names', () => {
+  assert.deepEqual(['C', 'C#', 'C++', '.NET', 'React', 'react'].map(slugifyTag), ['c', 'csharp', 'cplusplus', 'dotnet', 'react', 'react']);
 });

@@ -31,15 +31,18 @@ export async function deleteMedia(id: string) {
 
   // Refuse to delete a file that live content still points at
   const url = media.url;
-  const [blogRefs, projectRefs, profileRefs, seriesRefs, siteRefs, evidenceRefs] = await Promise.all([
+  const [blogRefs, projectRefs, profileRefs, seriesRefs, siteRefs, evidenceRefs, certificateRefs, skillRefs, galleryRefs] = await Promise.all([
     prisma.blog.count({ where: { OR: [{ thumbnailUrl: url }, { content: { contains: url } }] } }),
     prisma.project.count({ where: { OR: [{ thumbnailUrl: url }, { content: { contains: url } }] } }),
     prisma.profile.count({ where: { OR: [{ avatarUrl: url }, { resumeUrl: url }] } }),
     prisma.blogSeries.count({ where: { coverUrl: url } }),
     prisma.siteContent.count({ where: { value: url } }),
     prisma.skillEvidence.count({ where: { OR: [{ fileUrl: url }, { url }] } }),
+    prisma.certification.count({ where: { logoUrl: url } }),
+    prisma.skill.count({ where: { iconUrl: url } }),
+    prisma.projectImage.count({ where: { url } }),
   ]);
-  const refs = blogRefs + projectRefs + profileRefs + seriesRefs + siteRefs + evidenceRefs;
+  const refs = blogRefs + projectRefs + profileRefs + seriesRefs + siteRefs + evidenceRefs + certificateRefs + skillRefs + galleryRefs;
   if (refs > 0) {
     return {
       ok: false,

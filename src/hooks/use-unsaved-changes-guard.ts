@@ -17,6 +17,8 @@ import { useRouter } from 'next/navigation';
  * Render next to the editor:
  * `<UnsavedChangesDialog open={isBlocking} onOpenChange={o => !o && cancel()} onConfirmLeave={confirmLeave} />`
  */
+export const ADMIN_NAVIGATION_EVENT = 'portfolio:admin-navigate';
+
 export function useUnsavedChangesGuard(isDirty: boolean) {
   const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -60,6 +62,15 @@ export function useUnsavedChangesGuard(isDirty: boolean) {
     },
     [router]
   );
+
+  useEffect(() => {
+    const navigate = (event: Event) => {
+      event.preventDefault();
+      requestNavigation((event as CustomEvent<string>).detail);
+    };
+    window.addEventListener(ADMIN_NAVIGATION_EVENT, navigate);
+    return () => window.removeEventListener(ADMIN_NAVIGATION_EVENT, navigate);
+  }, [requestNavigation]);
 
   const confirmLeave = useCallback(() => {
     const href = pendingHref;

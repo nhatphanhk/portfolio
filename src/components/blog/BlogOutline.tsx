@@ -105,7 +105,7 @@ export function BlogOutline({ headings, readTime, className = '' }: BlogOutlineP
   return (
     <div className={`space-y-4 ${className}`}>
       {/* ── Mobile Collapsible TOC Trigger ── */}
-      <div className="lg:hidden">
+      <div className="xl:hidden">
         <button
           type="button"
           onClick={() => setIsMobileOpen(!isMobileOpen)}
@@ -154,7 +154,7 @@ export function BlogOutline({ headings, readTime, className = '' }: BlogOutlineP
       </div>
 
       {/* ── Desktop Sticky Card ── */}
-      <div className="hidden lg:block rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden backdrop-blur-md">
+      <div className="hidden xl:block rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden backdrop-blur-md">
         {/* Reading Progress Line */}
         <div className="w-full h-1 bg-muted/60">
           <div

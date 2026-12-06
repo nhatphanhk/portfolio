@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { ContentCover } from '@/components/ui/ContentCover';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Clock, Layers, Search, FileText } from 'lucide-react';
 import { PaginationControl } from '@/components/ui/PaginationControl';
 import { useLanguage } from '@/lib/i18n/context';
@@ -41,24 +42,22 @@ interface BlogListClientProps {
 export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
   const { t, locale } = useLanguage();
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const [search, setSearch] = useState(searchParams.get('q') ?? '');
-  const [selectedTag, setSelectedTag] = useState<string>(searchParams.get('tag') ?? 'ALL');
-  const [selectedSeriesSlug, setSelectedSeriesSlug] = useState<string | null>(searchParams.get('series'));
-  const [currentPage, setCurrentPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1));
+  const search = searchParams.get('q') ?? '';
+  const searchEdited = useRef(false);
+  const selectedTag = searchParams.get('tag') ?? 'ALL';
+  const selectedSeriesSlug = searchParams.get('series');
+  const requestedPage = Number(searchParams.get('page'));
 
-  // Mirror the filters into the URL so Back/Forward and shared links keep them (replace, no scroll)
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set('q', search.trim());
-    if (selectedTag !== 'ALL') params.set('tag', selectedTag);
-    if (selectedSeriesSlug) params.set('series', selectedSeriesSlug);
-    if (currentPage > 1) params.set('page', String(currentPage));
-    const next = params.toString();
-    if (next !== searchParams.toString()) {
-      router.replace(next ? `?${next}` : window.location.pathname, { scroll: false });
+  const setFilters = (changes: Record<string, string | null>, replace = false) => {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
     }
-  }, [search, selectedTag, selectedSeriesSlug, currentPage, router, searchParams]);
+    if (url.href === window.location.href) return;
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
+  };
 
   // Extract all unique tags
   const allTags = useMemo(() => {
@@ -111,36 +110,19 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
 
   // Pagination for display posts
   const totalPages = Math.ceil(displayPosts.length / ITEMS_PER_PAGE) || 1;
+  const currentPage = Number.isSafeInteger(requestedPage) ? Math.min(totalPages, Math.max(1, requestedPage)) : 1;
   const paginatedPosts = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     return displayPosts.slice(start, start + ITEMS_PER_PAGE);
   }, [displayPosts, currentPage]);
 
-  const handleTagClick = (tag: string) => {
-    setSelectedTag(tag);
-    setCurrentPage(1);
+  const handleTagClick = (tag: string) => setFilters({ tag: tag === 'ALL' ? null : tag, page: null });
+  const handleSeriesClick = (slugOrId: string | null) => setFilters({ series: selectedSeriesSlug === slugOrId ? null : slugOrId, page: null });
+  const handleSearchChange = (q: string) => {
+    setFilters({ q, page: null }, searchEdited.current);
+    searchEdited.current = true;
   };
-
-  const handleSeriesClick = (slugOrId: string | null) => {
-    if (selectedSeriesSlug === slugOrId) {
-      setSelectedSeriesSlug(null);
-    } else {
-      setSelectedSeriesSlug(slugOrId);
-    }
-    setCurrentPage(1);
-  };
-
-  const handleSearchChange = (val: string) => {
-    setSearch(val);
-    setCurrentPage(1);
-  };
-
-  const handleClearFilters = () => {
-    setSearch('');
-    setSelectedTag('ALL');
-    setSelectedSeriesSlug(null);
-    setCurrentPage(1);
-  };
+  const handleClearFilters = () => setFilters({ q: null, tag: null, series: null, page: null });
 
   const selectedSeriesObject = useMemo(() => {
     if (!selectedSeriesSlug) return null;
@@ -159,6 +141,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
             aria-label={t('common.search')}
             placeholder={t('blog.searchPlaceholder')}
             value={search}
+              onBlur={() => { searchEdited.current = false; }}
             onChange={e => handleSearchChange(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
           />
@@ -167,7 +150,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
         {/* ── 1-Row Series Tag Filter ── */}
         {seriesList.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-border/60">
-            <span className="text-xs font-bold text-primary flex items-center gap-1 mr-1 shrink-0">
+            <span className="text-xs font-bold text-primary-ink flex items-center gap-1 mr-1 shrink-0">
               <Layers className="w-3.5 h-3.5" aria-hidden="true" /> {t('blog.series')}:
             </span>
             <button
@@ -207,7 +190,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
             {/* Direct Link to Series Directory */}
             <Link
               href="/blog/series"
-              className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline transition-colors pl-2 shrink-0"
+              className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary-ink hover:underline transition-colors pl-2 shrink-0"
             >
               <span>{t('seriesPage.viewAll')}</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -260,7 +243,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
             {t('blog.foundArticles')} <span className="font-semibold text-foreground">{filteredPosts.length}</span>{' '}
             {filteredPosts.length === 1 ? t('blog.matchingArticle') : t('blog.matchingArticles')}
             {selectedSeriesObject && (
-              <span className="ml-1 text-primary font-medium">
+              <span className="ml-1 text-primary-ink font-medium">
                 {t('blog.inSeries')} <span className="font-bold">&ldquo;{selectedSeriesObject.title}&rdquo;</span>
               </span>
             )}
@@ -273,7 +256,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
           <button
             type="button"
             onClick={handleClearFilters}
-            className="text-primary hover:underline font-medium cursor-pointer"
+            className="text-primary-ink hover:underline font-medium cursor-pointer"
           >
             {t('common.clearFilters')}
           </button>
@@ -283,11 +266,12 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
       {/* Featured Post (Only shown when not searching/filtering & on page 1) */}
       {featured && currentPage === 1 && (
         <div className="mb-12">
-          <div className="text-xs font-semibold uppercase tracking-widest text-primary mb-4 flex items-center gap-1.5">
+          <div className="text-xs font-semibold uppercase tracking-widest text-primary-ink mb-4 flex items-center gap-1.5">
             <span>{t('blog.featuredArticle')}</span>
           </div>
           {/* Stretched title link covers the card; tag chips sit above it as real buttons */}
           <article className="group relative p-6 md:p-8 rounded-2xl border border-border/70 bg-card hover:border-foreground/20 hover:shadow-md transition-all duration-200 focus-within:ring-2 focus-within:ring-ring">
+              <ContentCover src={featured.thumbnailUrl} />
               <div className="relative z-10 flex flex-wrap gap-2 mb-3">
                 {featured.tags.map(tag => (
                   <button
@@ -295,13 +279,13 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
                     key={tag}
                     onClick={() => handleTagClick(tag)}
                     aria-label={`${t('blog.withTag')} #${tag}`}
-                    className="px-2.5 py-0.5 text-xs bg-primary/10 text-primary rounded-full hover:bg-primary/20 transition-colors cursor-pointer"
+                    className="px-2.5 py-0.5 text-xs bg-primary/10 text-primary-ink rounded-full hover:bg-primary/20 transition-colors cursor-pointer"
                   >
                     {tag}
                   </button>
                 ))}
               </div>
-              <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-3 group-hover:text-primary transition-colors">
+              <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-3 group-hover:text-primary-ink transition-colors">
                 <Link href={`/blog/${featured.slug}`} className="after:absolute after:inset-0 after:rounded-2xl focus:outline-none">
                   {featured.title}
                 </Link>
@@ -331,7 +315,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
 
       {/* All Posts Section */}
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-widest text-primary mb-6">
+        <h2 className="text-sm font-semibold uppercase tracking-widest text-primary-ink mb-6">
           {isFiltering ? t('blog.searchResults') : t('blog.recentArticles')}
         </h2>
 
@@ -354,6 +338,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
           <div className="grid md:grid-cols-2 gap-6">
             {paginatedPosts.map(post => (
                 <article key={post.id} className="group relative h-full flex flex-col justify-between p-6 rounded-2xl border border-border/70 bg-card hover:border-foreground/20 hover:shadow-md transition-all duration-200 focus-within:ring-2 focus-within:ring-ring">
+                <ContentCover src={post.thumbnailUrl} />
                   <div>
                     <div className="relative z-10 flex flex-wrap gap-1.5 mb-2.5">
                       {post.tags.slice(0, 3).map(tag => (
@@ -368,7 +353,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
                         </button>
                       ))}
                     </div>
-                    <h3 className="font-semibold text-foreground mb-2 group-hover:text-primary transition-colors line-clamp-2">
+                    <h3 className="font-semibold text-foreground mb-2 group-hover:text-primary-ink transition-colors line-clamp-2">
                       <Link href={`/blog/${post.slug}`} className="after:absolute after:inset-0 after:rounded-2xl focus:outline-none">
                         {post.title}
                       </Link>
@@ -401,7 +386,7 @@ export function BlogListClient({ posts, seriesList }: BlogListClientProps) {
             totalPages={totalPages}
             totalItems={displayPosts.length}
             pageSize={ITEMS_PER_PAGE}
-            onPageChange={setCurrentPage}
+            onPageChange={page => setFilters({ page: page > 1 ? String(page) : null })}
             className="pt-8"
           />
         )}

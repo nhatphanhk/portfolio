@@ -25,8 +25,8 @@ type Project = {
 
 const ITEMS_PER_PAGE = 10;
 
-export function AdminProjectsClient({ projects }: { projects: Project[] }) {
-  const [createOpen, setCreateOpen] = useState(false);
+export function AdminProjectsClient({ projects, initialCreateOpen }: { projects: Project[]; initialCreateOpen?: boolean }) {
+  const [createOpen, setCreateOpen] = useState(initialCreateOpen ?? false);
   const [editTarget, setEditTarget] = useState<Project | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 

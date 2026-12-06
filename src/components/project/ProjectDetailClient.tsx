@@ -1,11 +1,13 @@
 ﻿'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import Image from 'next/image';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import Link from 'next/link';
 import { ExternalLink, Github, Calendar, Tag } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/context';
 import { BlogContent } from '@/components/blog/BlogContent';
-import { formatDate } from '@/lib/utils';
+import { formatDate, isVercelBlobUrl } from '@/lib/utils';
 
 interface ProjectDetailClientProps {
   project: {
@@ -15,6 +17,7 @@ interface ProjectDetailClientProps {
     description?: string | null;
     content: string;
     thumbnailUrl?: string;
+    images?: { id: string; url: string; alt: string | null }[];
     demoUrl?: string;
     repoUrl?: string;
     status: string;
@@ -33,6 +36,8 @@ interface ProjectDetailClientProps {
 
 export function ProjectDetailClient({ project }: ProjectDetailClientProps) {
   const { isEn, t } = useLanguage();
+  const [selectedImage, setSelectedImage] = useState<{ url: string; alt: string | null } | null>(null);
+  const images = project.images?.length ? project.images : (project.thumbnailUrl ? [{ id: project.id, url: project.thumbnailUrl, alt: project.title }] : []);
 
   const title =
     isEn && project.translations?.en?.title
@@ -100,6 +105,23 @@ export function ProjectDetailClient({ project }: ProjectDetailClientProps) {
           )}
         </div>
 
+        {images.length > 0 && <div className="mb-8 grid gap-3 sm:grid-cols-2">
+          {images.map(image => <button key={image.id} type="button" onClick={() => setSelectedImage(image)}
+            aria-label={image.alt || (isEn ? 'Enlarge image' : 'Phóng to ảnh')}
+            className="relative aspect-[16/10] overflow-hidden rounded-xl border border-border bg-card">
+            <Image src={image.url} alt={image.alt ?? ''} fill sizes="(min-width: 640px) 40vw, 100vw"
+              unoptimized={!isVercelBlobUrl(image.url)} className="object-cover" />
+          </button>)}
+        </div>}
+        <Dialog open={Boolean(selectedImage)} onOpenChange={open => !open && setSelectedImage(null)}>
+          <DialogContent className="max-w-[min(90vw,1000px)]">
+            <DialogTitle className="sr-only">{isEn ? 'Project image' : 'Ảnh dự án'}</DialogTitle>
+            {selectedImage && <div className="relative min-h-[min(65vh,650px)]">
+              <Image src={selectedImage.url} alt={selectedImage.alt ?? ''} fill sizes="90vw"
+                unoptimized={!isVercelBlobUrl(selectedImage.url)} className="object-contain" />
+            </div>}
+          </DialogContent>
+        </Dialog>
         {/* Content / Case Study */}
         {content && (
           <BlogContent

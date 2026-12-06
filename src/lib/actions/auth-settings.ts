@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
-  newPassword: z.string().min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự').max(128),
+  newPassword: z.string().min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự').max(72).refine(password => Buffer.byteLength(password, 'utf8') <= 72),
 });
 
 /**
@@ -38,7 +38,7 @@ export async function changePassword(prevState: unknown, formData: FormData) {
 
     // The current hash is the user's own row, or the ENV hash for the fallback admin account
     const dbUser = await prisma.user.findUnique({ where: { email } });
-    const isEnvAdmin = !dbUser && email === process.env.ADMIN_EMAIL;
+    const isEnvAdmin = !dbUser?.password && email === process.env.ADMIN_EMAIL;
     const currentHash = dbUser?.password || (isEnvAdmin ? process.env.ADMIN_PASSWORD_HASH : undefined);
     if (!currentHash) {
       return { error: 'Không tìm thấy mật khẩu hiện tại cho tài khoản này' };

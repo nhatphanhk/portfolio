@@ -66,7 +66,7 @@ export function ResumeTranslateDialog({
           setHasProfileTrans(true);
           setProfileTrans({
             title: en.title || '',
-            tagline: '',
+            tagline: en.tagline ?? '',
             bio: en.description || '',
             careerObjective: en.content || '',
             softSkills: en.excerpt || '',

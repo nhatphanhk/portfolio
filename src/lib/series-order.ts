@@ -1,5 +1,5 @@
 import 'server-only';
-import { prisma } from '@/lib/db';
+import type { Prisma } from '@/generated/prisma/client';
 
 // These helpers write to the database without their own auth check: they are only ever called
 // from server actions that have already run ensureAdmin(). They live here, outside any
@@ -16,7 +16,7 @@ import { prisma } from '@/lib/db';
  * 3. If previousSeriesId is specified and differs:
  *    The old series is compacted so no gaps remain.
  */
-export async function smartReorderSeriesBlogs({
+export async function smartReorderSeriesBlogs(prisma: Prisma.TransactionClient, {
   seriesId,
   targetBlogId,
   desiredOrder,
@@ -29,7 +29,7 @@ export async function smartReorderSeriesBlogs({
 }) {
   // 1. Compact previous series if changed
   if (previousSeriesId && previousSeriesId !== seriesId) {
-    await compactSeriesOrders(previousSeriesId, targetBlogId);
+    await compactSeriesOrders(prisma, previousSeriesId, targetBlogId);
   }
 
   // 2. If target has no series, ensure its seriesOrder is null
@@ -118,12 +118,12 @@ export async function smartReorderSeriesBlogs({
 /**
  * Compacts a series so that ordered blogs are sequentially numbered 1, 2, 3...
  */
-export async function compactSeriesOrders(seriesId: string, excludeBlogId?: string) {
+export async function compactSeriesOrders(prisma: Prisma.TransactionClient, seriesId: string, excludeBlogId?: string) {
   const blogs = await prisma.blog.findMany({
     where: {
       seriesId,
       id: excludeBlogId ? { not: excludeBlogId } : undefined,
-      seriesOrder: { not: null },
+      seriesOrder: { gt: 0 },
     },
     select: { id: true, seriesOrder: true },
     orderBy: { seriesOrder: 'asc' },

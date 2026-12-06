@@ -1,8 +1,9 @@
 /**
- * Detects whether a Gemini API error is unrecoverable (e.g. invalid API key, permission denied, quota exceeded).
+ * Detects whether a Gemini API error is unrecoverable (e.g. invalid API key, permission denied).
  * For these errors, cycling through fallback models is futile and adds unnecessary latency.
  */
 export function isUnrecoverableGeminiError(statusCode: number, errorData?: any): boolean {
+  if (statusCode === 429) return false;
   if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
     return true;
   }
@@ -21,8 +22,7 @@ export function isUnrecoverableGeminiError(statusCode: number, errorData?: any):
     status === 'INVALID_ARGUMENT' ||
     message.includes('api key') ||
     message.includes('apikey') ||
-    message.includes('permission denied') ||
-    message.includes('quota')
+    message.includes('permission denied')
   ) {
     return true;
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import { MediaPickerField } from '@/components/admin/MediaPickerField';
 import { useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -51,6 +52,7 @@ export function SkillDialog({ mode, open, onOpenChange, initialData, openDetailA
   const {
     register,
     handleSubmit,
+    setValue,
     watch,
     formState: { errors },
     reset,
@@ -171,11 +173,8 @@ export function SkillDialog({ mode, open, onOpenChange, initialData, openDetailA
             </label>
           </div>
 
-          <div>
-            <label htmlFor="skill-icon" className="block text-sm font-medium mb-1">URL biểu tượng (không bắt buộc)</label>
-            <input id="skill-icon" {...register('iconUrl')} placeholder="https://..." className={INPUT} />
-            {errors.iconUrl && <p className="text-xs text-destructive mt-1">{errors.iconUrl.message}</p>}
-          </div>
+          <MediaPickerField label="Biểu tượng kỹ năng" value={watch('iconUrl')} fileType="skill"
+              onChange={url => setValue('iconUrl', url, { shouldDirty: true, shouldValidate: true })} error={errors.iconUrl?.message} />
         </form>
 
         <DialogFooter>

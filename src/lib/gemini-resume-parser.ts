@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { createGeminiClient, GEMINI_MODELS, generateGeminiJsonText } from './gemini-client';
 import { ParsedResumeData } from './pdf-resume-parser';
 import { isUnrecoverableGeminiError } from './gemini-errors.ts';
 
@@ -17,14 +17,7 @@ export async function parseResumeWithGemini(
     );
   }
 
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const candidateModels = [
-    'gemini-3.8-flash',
-    'gemini-flash-latest',
-    'gemini-3.5-flash-lite',
-    'gemini-flash-lite-latest',
-    'gemini-3.5-flash',
-  ];
+  const client = createGeminiClient(apiKey);
 
   const prompt = `You are a Senior Career Services Advisor at Harvard University and Oxford University.
 Analyze the following raw CV/Resume text. Extract all sections into a pristine, structured JSON matching the schema below.
@@ -65,7 +58,7 @@ Important Instructions:
       "startDate": "YYYY-MM",
       "endDate": "YYYY-MM",
       "isCurrent": boolean,
-      "description": "string (Harvard bullets joined with newlines)",
+      "achievements": "string (Harvard bullets joined with newlines)",
       "technologies": "string (comma-separated)"
     }
   ],
@@ -107,22 +100,13 @@ ${rawText.slice(0, 30000)}
 ---`;
 
   let lastError: any = null;
-  for (const modelName of candidateModels) {
+  const deadline = Date.now() + 45_000;
+  for (const modelName of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      });
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        const timer = setTimeout(() => reject(new Error('Gemini API call timed out after 30s')), 30000);
-        // Ensure timer doesn't block Node process exit if possible
-        if (typeof timer.unref === 'function') timer.unref();
-      });
-      const response = await Promise.race([model.generateContent(prompt), timeoutPromise]);
-      const text = response.response.text();
+      const timeout = modelName === GEMINI_MODELS[0] ? Math.floor(remaining * 0.65) : remaining;
+      const text = await generateGeminiJsonText(client, modelName, prompt, Math.max(1, timeout));
       const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
       const parsed = JSON.parse(cleaned);
 

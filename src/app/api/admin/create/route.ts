@@ -1,3 +1,5 @@
+import { isSameOrigin } from '@/lib/request-origin';
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { checkRateLimit, getClientIp, RATE_LIMIT_PRESETS } from '@/lib/rate-limit';
@@ -6,7 +8,7 @@ import { z } from 'zod';
 
 const createAdminSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(8).max(72).refine(password => Buffer.byteLength(password, 'utf8') <= 72),
   name: z.string().min(1).default('Administrator'),
 });
 
@@ -52,6 +54,7 @@ const createAdminSchema = z.object({
  *         description: Internal server error
  */
 export async function POST(req: Request) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     const ip = getClientIp(req);
     if (!checkRateLimit(`admin-create:${ip}`, RATE_LIMIT_PRESETS.ADMIN_SETUP.limit, RATE_LIMIT_PRESETS.ADMIN_SETUP.windowMs)) {
@@ -71,8 +74,14 @@ export async function POST(req: Request) {
       );
     }
 
-    if (apiKey !== expectedKey) {
+    const provided = Buffer.from(apiKey ?? '');
+    const expected = Buffer.from(expectedKey);
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       return NextResponse.json({ error: 'Unauthorized: Invalid API key.' }, { status: 401 });
+    }
+
+    if (await prisma.user.findFirst({ select: { id: true } })) {
+      return NextResponse.json({ error: 'Admin setup is already complete.' }, { status: 403 });
     }
 
     const body = await req.json();
@@ -94,21 +103,26 @@ export async function POST(req: Request) {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    const newUser = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        name,
-        role: 'ADMIN',
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        createdAt: true,
-      },
+    const newUser = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`LOCK TABLE "users" IN SHARE ROW EXCLUSIVE MODE`;
+      if (await tx.user.findFirst({ select: { id: true } })) return null;
+      return tx.user.create({
+        data: {
+          email,
+          password: hashedPassword,
+          name,
+          role: 'ADMIN',
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          createdAt: true,
+        },
+      });
     });
+    if (!newUser) return NextResponse.json({ error: 'Admin setup is already complete.' }, { status: 403 });
 
     return NextResponse.json({ message: 'Admin account created', user: newUser }, { status: 201 });
   } catch (error) {

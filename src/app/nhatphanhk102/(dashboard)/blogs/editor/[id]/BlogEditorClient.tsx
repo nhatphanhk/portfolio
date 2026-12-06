@@ -1,5 +1,9 @@
 'use client';
 
+import { useEditorDesktop } from '@/hooks/use-editor-desktop';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+
+import { MediaPickerField } from '@/components/admin/MediaPickerField';
 import { useState, useCallback, useTransition, useMemo } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,6 +18,7 @@ import {
 import { TranslationPreviewDialog, TranslatedData } from '@/components/admin/TranslationPreviewDialog';
 import { UnsavedChangesDialog } from '@/components/admin/UnsavedChangesDialog';
 import { useConfirmDialog } from '@/components/admin/DeleteDialog';
+import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { toast } from 'sonner';
 import {
@@ -144,6 +149,8 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
   const [docOpen, setDocOpen] = useState(true);
   const [tagsOpen, setTagsOpen] = useState(true);
   const [thumbOpen, setThumbOpen] = useState(false);
+  const isDesktop = useEditorDesktop();
+  const [showMobileSettings, setShowMobileSettings] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const {
@@ -497,10 +504,9 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
     toast.success(`Đã lưu bản dịch (${targetLocale.toUpperCase()}) vào CSDL song ngữ thành công!`);
   };
 
-  const handleApplyAndSave = async (data: TranslatedData) => {
-    handleApplyToEditor(data);
-    await handleSaveToDb(data);
-  };
+
+
+  useSaveShortcut(() => { void handleManualSave(); }, !isPending);
 
   const statusColors = {
     DRAFT: 'text-yellow-600 dark:text-yellow-400 bg-yellow-500/10',
@@ -508,10 +514,8 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
     ARCHIVED: 'text-muted-foreground bg-muted',
   };
 
-  return (
-    <div className="flex flex-col lg:flex-row h-full overflow-hidden bg-background">
-      {/* ── LEFT SIDEBAR: Meta ───────────────────────────────────── */}
-      <aside className="w-full lg:w-80 shrink-0 max-h-[45vh] lg:max-h-none border-b lg:border-b-0 lg:border-r border-border flex flex-col overflow-y-auto bg-card shadow-xs">
+  const settings = (
+      <aside className="w-full lg:w-80 shrink-0 h-full max-h-none border-b lg:border-b-0 lg:border-r border-border flex flex-col overflow-y-auto bg-card shadow-xs">
         {/* Top bar */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <button
@@ -577,9 +581,8 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
             isOpen={thumbOpen}
             onToggle={() => setThumbOpen(v => !v)}
           >
-            <Field label="Thumbnail URL (Tùy chọn)" error={errors.thumbnailUrl?.message}>
-              <input {...register('thumbnailUrl')} placeholder="https://..." className={inputCls} />
-            </Field>
+            <MediaPickerField label="Ảnh bìa bài viết" value={watch('thumbnailUrl')} fileType="blog"
+              onChange={url => setValue('thumbnailUrl', url, { shouldDirty: true, shouldValidate: true })} error={errors.thumbnailUrl?.message} />
             {watch('thumbnailUrl') && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -740,8 +743,8 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
 
           {/* Primary Save Button (Explicit only, no auto-save) */}
           <button
-            type="submit"
-            form="meta-form"
+            type="button"
+            onClick={() => void handleManualSave()}
             disabled={isPending}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-foreground text-background rounded-lg text-sm font-semibold hover:bg-foreground/90 disabled:opacity-60 transition-colors cursor-pointer"
           >
@@ -800,7 +803,7 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
           </div>
 
           {/* Publish / Unpublish Button with strict validation */}
-          {watchedStatus === 'DRAFT' ? (
+          {watchedStatus !== 'PUBLISHED' ? (
             <button
               type="button"
               onClick={handlePublish}
@@ -823,6 +826,28 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
           )}
         </div>
       </aside>
+  );
+
+  return (
+    <div className="flex flex-col lg:flex-row h-full overflow-hidden bg-background">
+      {/* ── LEFT SIDEBAR: Meta ───────────────────────────────────── */}
+      {isDesktop ? settings : (
+        <>
+          <div className="flex justify-between gap-2 border-b border-border bg-card px-3 py-2">
+            <button type="button" onClick={() => setShowMobileSettings(true)} className="min-h-11 rounded-lg border px-3 text-sm font-medium">
+              Cài đặt bài viết
+            </button>
+            <button type="button" onClick={() => void handleManualSave()} disabled={isPending}
+              className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground">Lưu</button>
+          </div>
+          <Sheet open={showMobileSettings} onOpenChange={setShowMobileSettings}>
+            <SheetContent side="left" className="w-[min(95vw,24rem)] max-w-none gap-0">
+              <SheetTitle className="sr-only">Cài đặt bài viết</SheetTitle>
+              {settings}
+            </SheetContent>
+          </Sheet>
+        </>
+      )}
 
       {/* ── MAIN EDITOR ─────────────────────────────────────────── */}
       <main className="flex-1 flex flex-col overflow-hidden bg-muted/40">
@@ -883,7 +908,6 @@ export function BlogEditorClient({ blog, seriesList }: BlogEditorClientProps) {
         targetLocale={targetLocale}
         onApplyToEditor={handleApplyToEditor}
         onSaveToDb={handleSaveToDb}
-        onApplyAndSave={handleApplyAndSave}
       />
 
       {/* Unsaved changes confirmation dialog */}

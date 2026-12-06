@@ -46,6 +46,7 @@ export default function FooterClient({
 
   return (
     <footer
+      className="print:hidden"
       style={{
         background: 'linear-gradient(180deg, oklch(0.15 0.06 255) 0%, oklch(0.10 0.05 255) 100%)',
         borderTop: '1px solid oklch(0.72 0.18 78 / 25%)',

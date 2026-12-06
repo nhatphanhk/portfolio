@@ -10,11 +10,13 @@ import { buildOpenGraph } from '@/lib/constants';
 const SERIES_DESCRIPTION =
   'Structured multi-part learning roadmaps and article series covering in-depth web development, system design, and software engineering.';
 
-export const metadata: Metadata = {
-  title: 'Article Series',
-  description: SERIES_DESCRIPTION,
-  openGraph: buildOpenGraph({ title: 'Article Series', description: SERIES_DESCRIPTION, path: '/blog/series' }),
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const title = locale === 'vi' ? 'Series bài viết' : 'Article Series';
+  const description = locale === 'vi' ? 'Chuỗi bài viết theo lộ trình về phát triển web, thiết kế hệ thống và kỹ nghệ phần mềm.' : SERIES_DESCRIPTION;
+  return { title, description, alternates: { canonical: '/blog/series' },
+    openGraph: buildOpenGraph({ title, description, path: '/blog/series', locale }) };
+}
 
 export const revalidate = 3600;
 
@@ -31,7 +33,7 @@ export default async function SeriesDirectoryPage() {
         {/* Breadcrumbs: Home > Blogs > Series */}
         <UserBreadcrumb
           items={[
-            { label: 'Blogs', href: '/blog' },
+            { label: locale === 'vi' ? 'Bài viết' : 'Blog', href: '/blog' },
             { label: 'Series' },
           ]}
           className="mb-6"

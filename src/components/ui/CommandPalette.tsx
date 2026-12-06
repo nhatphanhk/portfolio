@@ -11,12 +11,19 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Home, User, Mail, FileText, Briefcase, Layers, Cpu, Award, Route } from 'lucide-react';
+import { getPublicSearchCatalog } from '@/lib/actions/search';
+import { PROFILE } from '@/data/content';
+import { toast } from 'sonner';
 import { useLanguage } from '@/lib/i18n/context';
+
+export const OPEN_PUBLIC_SEARCH = 'portfolio:open-search';
 
 export function CommandPalette() {
   const [open, setOpen] = React.useState(false);
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, locale, toggleLocale } = useLanguage();
+  const [catalog, setCatalog] = React.useState<Awaited<ReturnType<typeof getPublicSearchCatalog>> | null>(null);
+  const [catalogError, setCatalogError] = React.useState(false);
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -25,9 +32,25 @@ export function CommandPalette() {
         setOpen(open => !open);
       }
     };
+    const show = () => setOpen(true);
     document.addEventListener('keydown', down);
-    return () => document.removeEventListener('keydown', down);
+    window.addEventListener(OPEN_PUBLIC_SEARCH, show);
+    return () => {
+      document.removeEventListener('keydown', down);
+      window.removeEventListener(OPEN_PUBLIC_SEARCH, show);
+    };
   }, []);
+
+  React.useEffect(() => {
+    if (!open || catalog) return;
+    let cancelled = false;
+    getPublicSearchCatalog().then(items => {
+      if (!cancelled) setCatalog(items);
+    }).catch(() => {
+      if (!cancelled) setCatalogError(true);
+    });
+    return () => { cancelled = true; };
+  }, [open, catalog]);
 
   const runCommand = React.useCallback((command: () => unknown) => {
     setOpen(false);
@@ -59,6 +82,23 @@ export function CommandPalette() {
               <span>{label}</span>
             </CommandItem>
           ))}
+        </CommandGroup>
+        <CommandGroup heading={locale === 'vi' ? 'Nội dung' : 'Content'}>
+          {catalog?.map(item => <CommandItem key={item.href} value={item.title + ' ' + item.href}
+            onSelect={() => runCommand(() => router.push(item.href))}>{item.title}</CommandItem>)}
+          {catalogError && !catalog && <p className="p-2 text-xs text-muted-foreground">
+            {locale === 'vi' ? 'Không thể tải danh mục.' : 'Could not load the catalog.'}
+          </p>}
+        </CommandGroup>
+        <CommandGroup heading={locale === 'vi' ? 'Thao tác nhanh' : 'Quick actions'}>
+          <CommandItem onSelect={() => runCommand(toggleLocale)}>{locale === 'vi' ? 'Chuyển sang tiếng Anh' : 'Switch to Vietnamese'}</CommandItem>
+          {PROFILE.resumeUrl && <CommandItem onSelect={() => runCommand(() => window.open(PROFILE.resumeUrl, '_blank', 'noopener,noreferrer'))}>
+            {locale === 'vi' ? 'Tải CV' : 'Download resume'}</CommandItem>}
+          <CommandItem onSelect={() => runCommand(() => navigator.clipboard.writeText(PROFILE.email)
+            .then(() => toast.success(locale === 'vi' ? 'Đã sao chép email' : 'Email copied'))
+            .catch(() => toast.error(locale === 'vi' ? 'Không thể sao chép email' : 'Could not copy email')))}>
+            {locale === 'vi' ? 'Sao chép email' : 'Copy email'}
+          </CommandItem>
         </CommandGroup>
       </CommandList>
     </CommandDialog>

@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+import { isVercelBlobUrl } from '@/lib/utils';
 import React from 'react';
 import { ExternalLink, Calendar, CheckCircle, XCircle, Award } from 'lucide-react';
 import { PublicPageHeader } from '@/components/ui/PublicPageHeader';
@@ -76,7 +78,11 @@ export default function CertificationsClient({ certifications }: CertificationsC
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
-                    <h3 className="font-semibold text-sm text-foreground leading-snug">{cert.name}</h3>
+                    <h3 className="flex items-center gap-2 font-semibold text-sm text-foreground leading-snug">
+                      {cert.logoUrl && <Image src={cert.logoUrl} alt="" width={32} height={32}
+                        unoptimized={!isVercelBlobUrl(cert.logoUrl)} className="size-8 rounded-sm object-contain" />}
+                      {cert.name}
+                    </h3>
                     <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" aria-label={t('certifications.active')} />
                   </div>
 
@@ -145,7 +151,11 @@ export default function CertificationsClient({ certifications }: CertificationsC
                 className="p-6 rounded-2xl border border-border/70 bg-muted/20"
               >
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <h3 className="font-semibold text-sm text-foreground leading-snug">{cert.name}</h3>
+                  <h3 className="flex items-center gap-2 font-semibold text-sm text-foreground leading-snug">
+                      {cert.logoUrl && <Image src={cert.logoUrl} alt="" width={32} height={32}
+                        unoptimized={!isVercelBlobUrl(cert.logoUrl)} className="size-8 rounded-sm object-contain" />}
+                      {cert.name}
+                    </h3>
                   <XCircle className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" aria-label={t('certifications.expired')} />
                 </div>
                 <p className="text-xs font-medium text-muted-foreground mb-2">{cert.issuer}</p>

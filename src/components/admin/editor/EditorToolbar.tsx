@@ -27,7 +27,9 @@ import {
   Trash2,
   BookOpen,
 } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import katex from 'katex';
 
 interface EditorToolbarProps {
   editor: Editor | null;
@@ -71,38 +73,31 @@ function IconButton({
 }
 
 export function EditorToolbar({ editor, onInsertImage, onOpenCheatsheet }: EditorToolbarProps) {
-  const setLink = useCallback(() => {
+  const [panel, setPanel] = useState<'link' | 'math' | null>(null);
+  const [value, setValue] = useState('');
+
+  const setLink = () => {
     if (!editor) return;
-    const previousUrl = editor.getAttributes('link').href as string | undefined;
-    const url = window.prompt('URL liên kết:', previousUrl);
-
-    if (url === null) return;
-    if (url === '') {
+    const href = value.trim();
+    if (href) {
+      const chain = editor.chain().focus().extendMarkRange('link');
+      if (!chain.setLink({ href }).run()) return;
+    } else {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
-      return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
-  }, [editor]);
-
+    setPanel(null);
+  };
   const insertMermaid = useCallback(() => {
     if (!editor) return;
     const template = `graph TD\n    A[Bắt đầu] --> B{Điều kiện}\n    B -->|Đúng| C[Xử lý]\n    B -->|Sai| D[Kết thúc]\n    C --> D`;
     editor.chain().focus().toggleCodeBlock({ language: 'mermaid' }).insertContent(template).run();
   }, [editor]);
 
-  const insertMath = useCallback(() => {
-    if (!editor) return;
-    const latex = window.prompt('Nhập công thức LaTeX (hoặc gõ $$ trong văn bản):', 'E = mc^2');
-    if (latex) {
-      (editor.chain().focus() as any)
-        .insertContent({
-          type: 'blockMath',
-          attrs: { latex },
-        })
-        .run();
-    }
-  }, [editor]);
-
+  const insertMath = () => {
+    if (!editor || !value.trim()) return;
+    editor.chain().focus().insertContent({ type: 'blockMath', attrs: { latex: value.trim() } }).run();
+    setPanel(null);
+  };
   const insertTable = useCallback(() => {
     if (!editor) return;
     (editor.chain().focus() as any).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
@@ -233,9 +228,25 @@ export function EditorToolbar({ editor, onInsertImage, onOpenCheatsheet }: Edito
       >
         <GitFork className="w-4 h-4 text-cyan-500" />
       </IconButton>
-      <IconButton onClick={insertMath} title="Công thức toán LaTeX / KaTeX">
-        <Sigma className="w-4 h-4 text-purple-500" />
-      </IconButton>
+      <Popover open={panel === 'math'} onOpenChange={open => {
+        setPanel(open ? 'math' : null);
+        if (open) setValue('E = mc^2');
+      }}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label="Công thức LaTeX" title="Công thức LaTeX" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted">
+            <Sigma className="size-4" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="z-[100] space-y-3">
+          <input aria-label="Công thức LaTeX" value={value} onChange={event => setValue(event.target.value)}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); insertMath(); } }}
+            className="w-full rounded-md border bg-card px-2 py-1.5 text-sm" />
+          {value.trim() && <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: katex.renderToString(value, { throwOnError: false, trust: false }) }} />}
+          <button type="button" onClick={insertMath} className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
+            Chèn công thức
+          </button>
+        </PopoverContent>
+      </Popover>
       <IconButton
         onClick={() => (editor.chain().focus() as any).toggleCallout({ type: 'note' }).run()}
         isActive={editor.isActive('callout')}
@@ -319,9 +330,24 @@ export function EditorToolbar({ editor, onInsertImage, onOpenCheatsheet }: Edito
       <Divider />
 
       {/* Links & Media */}
-      <IconButton onClick={setLink} isActive={editor.isActive('link')} title="Chèn liên kết">
-        <LinkIcon className="w-4 h-4" />
-      </IconButton>
+      <Popover open={panel === 'link'} onOpenChange={open => {
+        setPanel(open ? 'link' : null);
+        if (open) setValue(editor.getAttributes('link').href ?? '');
+      }}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label="URL liên kết" title="URL liên kết" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted">
+            <LinkIcon className="size-4" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="z-[100] space-y-3">
+          <input aria-label="URL liên kết" value={value} onChange={event => setValue(event.target.value)}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setLink(); } }}
+            className="w-full rounded-md border bg-card px-2 py-1.5 text-sm" />
+          <button type="button" onClick={setLink} className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
+            {value.trim() ? 'Lưu liên kết' : 'Gỡ liên kết'}
+          </button>
+        </PopoverContent>
+      </Popover>
       <IconButton onClick={() => onInsertImage?.()} title="Chèn ảnh (Tải lên hoặc Thư viện)">
         <ImageIcon className="w-4 h-4" />
       </IconButton>

@@ -44,7 +44,8 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
 
   useEffect(() => {
     if (!sectionRef.current) return;
-    const ctx = gsap.context(() => {
+    const ctx = gsap.matchMedia();
+    ctx.add('(prefers-reduced-motion: no-preference)', () => {
       // ── Background parallax floating gradient orbs ──
       if (orb1Ref.current && sectionRef.current) {
         gsap.to(orb1Ref.current, {

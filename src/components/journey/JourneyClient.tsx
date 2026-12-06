@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Award,
@@ -155,6 +155,12 @@ export default function JourneyClient({ data }: { data: JourneyData }) {
     { icon: Trophy, value: data.stats.longestStreak, label: t('journey.stats.longestStreak') },
   ];
 
+  const heatmap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const map = heatmap.current;
+    if (map) map.scrollLeft = map.scrollWidth - map.clientWidth;
+  }, [year]);
+
   const monthName = (m: number) => new Date(Date.UTC(2000, m, 1)).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', { month: 'short', timeZone: 'UTC' });
 
   return (
@@ -201,7 +207,7 @@ export default function JourneyClient({ data }: { data: JourneyData }) {
           </div>
         </div>
 
-        <div className="overflow-x-auto pb-2">
+        <div ref={heatmap} className="overflow-x-auto pb-2">
           <div className="inline-block min-w-max">
             <div
               className="grid gap-[3px] text-[10px] text-muted-foreground mb-1"

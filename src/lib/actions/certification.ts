@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { z } from 'zod';
 import { ensureAdmin } from '@/lib/auth-utils';
@@ -12,6 +12,7 @@ const certSchema = z.object({
   expiryDate: z.string().optional().or(z.literal('')),
   credentialId: z.string().max(255).optional().or(z.literal('')),
   credentialUrl: z.string().url().optional().or(z.literal('')),
+  logoUrl: z.url().optional().or(z.literal('')),
   description: z.string().max(1000).optional().or(z.literal('')),
   status: z.enum(['ACTIVE', 'EXPIRED']),
 });
@@ -24,7 +25,7 @@ export async function createCertification(formData: CertificationFormData) {
   if (!parsed.success)
     return { ok: false, error: parsed.error.flatten().fieldErrors };
 
-  const { expiryDate, credentialId, credentialUrl, description, ...rest } =
+  const { expiryDate, credentialId, credentialUrl, logoUrl, description, ...rest } =
     parsed.data;
   await prisma.certification.create({
     data: {
@@ -33,13 +34,15 @@ export async function createCertification(formData: CertificationFormData) {
       expiryDate: expiryDate ? new Date(expiryDate) : undefined,
       credentialId: credentialId || undefined,
       credentialUrl: credentialUrl || undefined,
+      logoUrl: logoUrl || undefined,
       description: description || undefined,
     },
   });
 
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidatePath('/nhatphanhk102/certifications');
   revalidatePath('/certifications');
+  revalidatePath('/journey');
   revalidatePath('/');
   return { ok: true };
 }
@@ -53,7 +56,7 @@ export async function updateCertification(
   if (!parsed.success)
     return { ok: false, error: parsed.error.flatten().fieldErrors };
 
-  const { expiryDate, credentialId, credentialUrl, description, ...rest } =
+  const { expiryDate, credentialId, credentialUrl, logoUrl, description, ...rest } =
     parsed.data;
   await prisma.certification.update({
     where: { id },
@@ -63,13 +66,15 @@ export async function updateCertification(
       expiryDate: expiryDate ? new Date(expiryDate) : null,
       credentialId: credentialId || null,
       credentialUrl: credentialUrl || null,
+      logoUrl: logoUrl || null,
       description: description || null,
     },
   });
 
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidatePath('/nhatphanhk102/certifications');
   revalidatePath('/certifications');
+  revalidatePath('/journey');
   revalidatePath('/');
   return { ok: true };
 }
@@ -77,9 +82,10 @@ export async function updateCertification(
 export async function deleteCertification(id: string) {
   await ensureAdmin();
   await prisma.certification.delete({ where: { id } });
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidatePath('/nhatphanhk102/certifications');
   revalidatePath('/certifications');
+  revalidatePath('/journey');
   revalidatePath('/');
   return { ok: true };
 }

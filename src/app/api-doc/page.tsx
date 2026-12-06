@@ -1,11 +1,12 @@
 import { getApiDocs } from '@/lib/swagger';
 import SwaggerUIClient from '@/components/SwaggerUIClient';
-import { auth } from '@/auth';
+import { ensureAdmin } from '@/lib/auth-utils';
 import { redirect } from 'next/navigation';
 
 export default async function ApiDocPage() {
-  const session = await auth();
-  if (!session) {
+  try {
+    await ensureAdmin();
+  } catch {
     redirect('/nhatphanhk102/login');
   }
 

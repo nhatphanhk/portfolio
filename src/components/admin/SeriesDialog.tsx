@@ -1,5 +1,6 @@
 'use client';
 
+import { MediaPickerField } from '@/components/admin/MediaPickerField';
 import { useCallback, useState, useEffect, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,7 +16,6 @@ import { toast } from 'sonner';
 import {
   createSeries,
   updateSeries,
-  previewTranslateSeriesAction,
   saveSeriesTranslationAction,
   getSeriesTranslations,
 } from '@/lib/actions/series';
@@ -131,20 +131,7 @@ export function SeriesDialog({ mode, open, onOpenChange, initialData, onSuccess 
           errorMsg = json.error;
         }
       } catch {
-        // Fallback
-      }
-
-      // 2. Fallback to Server Action
-      if (!resData) {
-        const res = await previewTranslateSeriesAction(initialData.id, 'en', {
-          title: currentTitle,
-          description: watch('description'),
-        });
-        if (res.ok && res.data) {
-          resData = res.data;
-        } else {
-          errorMsg = res.error || errorMsg;
-        }
+        errorMsg = 'Không thể kết nối dịch vụ dịch.';
       }
 
       if (resData) {
@@ -239,7 +226,10 @@ export function SeriesDialog({ mode, open, onOpenChange, initialData, onSuccess 
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={value => {
+      if (!value && mode === 'create') reset();
+      onOpenChange(value);
+    }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{mode === 'create' ? 'Thêm series' : 'Sửa series'}</DialogTitle>
@@ -250,8 +240,7 @@ export function SeriesDialog({ mode, open, onOpenChange, initialData, onSuccess 
             <label htmlFor="series-title" className="block text-sm font-medium mb-1">Tiêu đề *</label>
             <input
               id="series-title"
-              {...register('title')}
-              onBlur={onTitleBlur}
+              {...register('title', { onBlur: onTitleBlur })}
               placeholder="Lập trình web full-stack"
               className="w-full px-3 py-2 rounded-lg border border-border bg-card text-foreground shadow-xs text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
@@ -299,18 +288,8 @@ export function SeriesDialog({ mode, open, onOpenChange, initialData, onSuccess 
             )}
           </div>
 
-          <div>
-            <label htmlFor="series-cover" className="block text-sm font-medium mb-1">URL ảnh bìa</label>
-            <input
-              id="series-cover"
-              {...register('coverUrl')}
-              placeholder="https://..."
-              className="w-full px-3 py-2 rounded-lg border border-border bg-card text-foreground shadow-xs text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            {errors.coverUrl && (
-              <p className="text-xs text-destructive mt-1">{errors.coverUrl.message}</p>
-            )}
-          </div>
+          <MediaPickerField label="Ảnh bìa series" value={watch('coverUrl')} fileType="series"
+              onChange={url => setValue('coverUrl', url, { shouldDirty: true, shouldValidate: true })} error={errors.coverUrl?.message} />
 
           {/* AI Translation Section */}
           {mode === 'edit' && initialData?.id && (

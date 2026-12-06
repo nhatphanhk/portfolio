@@ -3,15 +3,11 @@
 @plugin '@tailwindcss/typography';
 @plugin 'tailwindcss-animate';
 
-/* `dark:` utilities only apply under a `.dark` class, never the OS setting. The site is
-   light-only (ThemeProvider forcedTheme="light"), so the class is never added and every
-   dark: utility is inert. See docs/KNOWN_ISSUES.md. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 html, body {
   max-width: 100%;
   overflow-x: clip;
-  overflow-x: hidden;
 }
 
 body {
@@ -31,6 +27,7 @@ body {
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-primary-ink: var(--primary-ink);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -104,6 +101,7 @@ body {
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.16 0.04 255);
 
+  --primary-ink: oklch(0.47 0.14 72);
   --primary: oklch(0.72 0.18 78);
   --primary-foreground: oklch(0.12 0.04 255);
 
@@ -186,7 +184,7 @@ body {
   box-shadow:
     0 1px 2px oklch(0.16 0.04 255 / 4%),
     0 12px 40px -12px oklch(0.16 0.04 255 / 12%);
-  overflow: hidden;
+  overflow: clip;
 }
 .reading-canvas::before {
   content: '';
@@ -389,6 +387,23 @@ body {
 }
 
 /* ── Page Enter Transition (replaces Framer Motion) ──────────────────────── */
+.dark {
+  --background: oklch(0.14 0.035 255);
+  --foreground: oklch(0.95 0.015 85);
+  --card: oklch(0.18 0.04 255);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.23 0.035 255);
+  --muted-foreground: oklch(0.75 0.03 250);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--background);
+  --border: oklch(0.32 0.045 255);
+  --input: var(--border);
+  --primary-ink: var(--primary);
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;
@@ -634,7 +649,7 @@ body {
 
 /* Links */
 .prose a {
-  color: var(--primary) !important;
+  color: var(--primary-ink) !important;
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 500;
@@ -796,4 +811,8 @@ body {
   nav[aria-label='breadcrumb'] {
     display: none !important;
   }
+}
+
+@media print {
+  [data-print-break="page"] { break-after: page; }
 }

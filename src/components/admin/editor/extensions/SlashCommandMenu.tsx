@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { SlashItem } from './slash-items';
 
 interface SlashCommandMenuProps {
@@ -14,11 +14,16 @@ export interface SlashCommandMenuRef {
 
 export const SlashCommandMenu = forwardRef<SlashCommandMenuRef, SlashCommandMenuProps>(
   ({ items, command }, ref) => {
+    const selected = useRef<HTMLButtonElement>(null);
     const [selectedIndex, setSelectedIndex] = useState(0);
 
     useEffect(() => {
       setSelectedIndex(0);
     }, [items]);
+
+    useEffect(() => {
+      selected.current?.scrollIntoView({ block: 'nearest' });
+    }, [selectedIndex]);
 
     const selectItem = (index: number) => {
       const item = items[index];
@@ -29,6 +34,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuRef, SlashCommandMenu
 
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }) => {
+        if (items.length === 0) return false;
         if (event.key === 'ArrowUp') {
           setSelectedIndex(prev => (prev + items.length - 1) % items.length);
           return true;
@@ -68,6 +74,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuRef, SlashCommandMenu
           return (
             <button
               key={item.title}
+              ref={isSelected ? selected : undefined}
               type="button"
               onClick={() => selectItem(index)}
               onMouseEnter={() => setSelectedIndex(index)}

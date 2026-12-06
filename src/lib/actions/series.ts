@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { ensureAdmin } from '@/lib/auth-utils';
 import { z } from 'zod';
@@ -41,11 +41,12 @@ export async function createSeries(data: SeriesFormData) {
       },
     });
 
-    revalidateTag('series', 'max');
-    revalidateTag('blogs', 'max');
+    updateTag('series');
+    updateTag('blogs');
     revalidatePath('/nhatphanhk102/blogs/series');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
+    revalidatePath('/sitemap.xml');
     return { ok: true };
   } catch (error: unknown) {
     console.error('Error creating series:', error);
@@ -82,11 +83,12 @@ export async function updateSeries(id: string, data: SeriesFormData) {
       },
     });
 
-    revalidateTag('series', 'max');
-    revalidateTag('blogs', 'max');
+    updateTag('series');
+    updateTag('blogs');
     revalidatePath('/nhatphanhk102/blogs/series');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
+    revalidatePath('/sitemap.xml');
     revalidatePath(`/blog/series/${slug}`);
     if (previous?.slug && previous.slug !== slug) revalidatePath(`/blog/series/${previous.slug}`);
     return { ok: true };
@@ -114,11 +116,12 @@ export async function deleteSeries(id: string) {
       where: { id },
     });
 
-    revalidateTag('series', 'max');
-    revalidateTag('blogs', 'max');
+    updateTag('series');
+    updateTag('blogs');
     revalidatePath('/nhatphanhk102/blogs/series');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
+    revalidatePath('/sitemap.xml');
     if (existing?.slug) revalidatePath(`/blog/series/${existing.slug}`);
     return { ok: true };
   } catch (error) {
@@ -293,12 +296,15 @@ export async function getPublicSeriesBySlug(slug: string, locale: 'vi' | 'en' = 
           },
         });
 
-        if (!series) return null;
+        if (!series?.blogs.length) return null;
 
-        const { getEntityTranslationFromDb } = await import('@/lib/gemini-translate');
+        const { getEntityTranslationFromDb, getBatchEntityTranslationsFromDb } = await import('@/lib/gemini-translate');
         const trans = await getEntityTranslationFromDb('series', series.id, 'en');
 
         const isEn = locale === 'en';
+        const blogTranslations = isEn
+          ? await getBatchEntityTranslationsFromDb('blog', series.blogs.map(blog => blog.id), 'en')
+          : undefined;
         const title = isEn && trans?.title ? trans.title : series.title;
         const description = isEn && trans?.description !== undefined ? trans.description : series.description;
 
@@ -318,9 +324,9 @@ export async function getPublicSeriesBySlug(slug: string, locale: 'vi' | 'en' = 
           } : undefined,
           blogs: series.blogs.map(b => ({
             id: b.id,
-            title: b.title,
+            title: blogTranslations?.get(b.id)?.title || b.title,
             slug: b.slug,
-            excerpt: b.excerpt || '',
+            excerpt: blogTranslations?.get(b.id)?.excerpt || b.excerpt || '',
             seriesOrder: b.seriesOrder ?? 0,
             publishedAt: (b.publishedAt || b.createdAt).toISOString(),
             readTime: estimateReadMinutes(b.content),
@@ -334,7 +340,7 @@ export async function getPublicSeriesBySlug(slug: string, locale: 'vi' | 'en' = 
       }
     },
     [`public-series-slug-${slug}-${locale}`],
-    { revalidate: 3600, tags: ['series', `series-slug-${slug}`] }
+    { revalidate: 3600, tags: ['blogs', 'series', `series-slug-${slug}`] }
   )();
 }
 
@@ -387,9 +393,10 @@ export async function saveSeriesTranslationAction(
       return { ok: false, error: 'Failed to save series translation' };
     }
 
-    revalidateTag('series', 'max');
-    revalidateTag('blogs', 'max');
+    updateTag('series');
+    updateTag('blogs');
     revalidatePath('/blog/series');
+    revalidatePath('/sitemap.xml');
     revalidatePath('/nhatphanhk102/blogs/series');
     return { ok: true };
   } catch (error) {

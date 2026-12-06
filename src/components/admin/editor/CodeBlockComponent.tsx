@@ -1,5 +1,7 @@
 'use client';
 
+import { useDismissMenu } from './use-dismiss-menu';
+
 import { NodeViewWrapper, NodeViewContent, type NodeViewProps } from '@tiptap/react';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Check, Copy, ChevronDown, Eye, Code, Columns, Loader2, AlertCircle } from 'lucide-react';
@@ -35,6 +37,7 @@ export function CodeBlockComponent({ node, updateAttributes }: NodeViewProps) {
 
   const [copied, setCopied] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const menuRef = useDismissMenu(dropdownOpen, () => setDropdownOpen(false));
   const [mermaidMode, setMermaidMode] = useState<'both' | 'code' | 'preview'>('both');
   const [mermaidSvg, setMermaidSvg] = useState<string>('');
   const [mermaidError, setMermaidError] = useState<string | null>(null);
@@ -94,11 +97,12 @@ export function CodeBlockComponent({ node, updateAttributes }: NodeViewProps) {
       <div className="flex items-center justify-between bg-zinc-800 dark:bg-zinc-900 px-3 py-1.5 rounded-t-md border border-b-0 border-zinc-700">
         {/* Left: Language selector */}
         <div className="flex items-center gap-2">
-          <div className="relative">
+          <div ref={menuRef} className="relative">
             <button
               type="button"
               contentEditable={false}
               onClick={() => setDropdownOpen(v => !v)}
+              aria-expanded={dropdownOpen}
               className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white transition-colors font-mono font-medium"
             >
               <span className={isMermaid ? 'text-cyan-400 font-bold' : ''}>{selectedLabel}</span>

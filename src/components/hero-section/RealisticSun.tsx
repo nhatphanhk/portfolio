@@ -492,7 +492,7 @@ export function RealisticSun({ className = '', onFallback }: RealisticSunProps) 
 
         const clock = new THREE.Clock();
         const animate = () => {
-          frameId = requestAnimationFrame(animate);
+          if (!reducedMotion) frameId = requestAnimationFrame(animate);
           if (!inView || !pageVisible) return;
 
           const t = clock.getElapsedTime() * timeScale;
@@ -525,6 +525,7 @@ export function RealisticSun({ className = '', onFallback }: RealisticSunProps) 
           emberGeo.dispose();
           emberMat.dispose();
           renderer.dispose();
+          renderer.forceContextLoss();
         };
       } catch (err) {
         console.warn('WebGL Sun initialization failed, falling back to CSS:', err);

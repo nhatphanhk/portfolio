@@ -137,3 +137,15 @@ DO $$ BEGIN
         ALTER TABLE "blogs" ADD CONSTRAINT "blogs_seriesId_fkey" FOREIGN KEY ("seriesId") REFERENCES "blog_series"("id") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
 END $$;
+
+ALTER TABLE "blog_series" ADD COLUMN IF NOT EXISTS "tags" TEXT;
+ALTER TABLE "blogs" ALTER COLUMN "seriesOrder" DROP DEFAULT;
+UPDATE "blogs" SET "seriesOrder" = NULL WHERE "seriesOrder" <= 0;
+CREATE INDEX IF NOT EXISTS "blogs_seriesId_idx" ON "blogs"("seriesId");
+DROP INDEX IF EXISTS "blogs_slug_idx";
+DO $ BEGIN
+    IF to_regclass('blog_views_blogId_identifier_key') IS NOT NULL THEN
+        DROP INDEX IF EXISTS "blog_views_blogId_idx";
+    END IF;
+END $;
+DROP INDEX IF EXISTS "content_translations_entityType_entityId_locale_idx";
