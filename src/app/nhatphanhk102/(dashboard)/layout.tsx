@@ -27,8 +27,7 @@ export default async function AdminLayout({
     redirect('/nhatphanhk102/login');
   }
 
-  const [posts, draftCount, unreadCount] = await Promise.all([
-    prisma.blog.findMany({ orderBy: { updatedAt: 'desc' }, select: { id: true, title: true } }).catch(() => []),
+  const [draftCount, unreadCount] = await Promise.all([
     prisma.blog.count({ where: { status: 'DRAFT' } }).catch(() => 0),
     prisma.contact.count({ where: { type: 'MESSAGE', status: 'UNREAD' } }).catch(() => 0),
   ]);
@@ -37,7 +36,7 @@ export default async function AdminLayout({
 
   return (
     <SidebarProvider className="h-svh max-h-svh overflow-hidden">
-      <AppSidebar userEmail={userEmail} userName={userName} posts={posts} draftCount={draftCount} unreadCount={unreadCount} />
+      <AppSidebar userEmail={userEmail} userName={userName} draftCount={draftCount} unreadCount={unreadCount} />
       <SidebarInset className="flex flex-col h-svh max-h-svh overflow-hidden bg-background">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card/75 backdrop-blur-md z-20">
           <div className="flex items-center gap-2 px-4 w-full">
