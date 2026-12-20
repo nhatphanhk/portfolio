@@ -343,13 +343,6 @@ export const vi: TranslationDict = {
     last: 'Trang cuối',
   },
 
-  commandPalette: {
-    title: 'Điều hướng nhanh',
-    placeholder: 'Nhập tên trang…',
-    empty: 'Không tìm thấy kết quả.',
-    navigation: 'Điều hướng',
-  },
-
   notFound: {
     title: 'Không tìm thấy trang',
     message: 'Trang bạn tìm không tồn tại hoặc đã được chuyển đi.',

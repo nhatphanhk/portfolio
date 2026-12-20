@@ -1,7 +1,6 @@
 import { ReactNode } from 'react';
 import Header from './Header';
 import Footer from './Footer';
-import { CommandPalette } from './ui/CommandPalette';
 import { VisitorModal } from './VisitorModal';
 import { PageViewTracker } from './PageViewTracker';
 
@@ -21,7 +20,6 @@ const MainLayout = ({ children }: MainLayoutProps) => {
       <main id="main-content" tabIndex={-1} className="flex-grow w-full max-w-full min-w-0">{children}</main>
       <Footer />
       <VisitorModal />
-      <CommandPalette />
       <PageViewTracker />
     </div>
   );

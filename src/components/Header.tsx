@@ -7,7 +7,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Menu,
-  Search,
   Sun,
   Moon,
   X,
@@ -23,7 +22,6 @@ import {
 } from 'lucide-react';
 import { NAV_LINKS } from '@/lib/constants';
 import { useLanguage } from '@/lib/i18n/context';
-import { OPEN_PUBLIC_SEARCH } from '@/components/ui/CommandPalette';
 import { LanguageToggle } from '@/components/ui/LanguageToggle';
 
 const NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -144,15 +142,6 @@ const Header = () => {
 
   const headerControls = (
     <div className="flex shrink-0 items-center gap-1">
-      <button type="button" aria-label={t('commandPalette.title')}
-        onClick={() => {
-          setIsMobileMenuOpen(false);
-          window.dispatchEvent(new Event(OPEN_PUBLIC_SEARCH));
-        }}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium text-foreground hover:bg-muted">
-        <Search className="size-4" aria-hidden="true" />
-        <span className="hidden 2xl:inline">{t('commandPalette.title')}</span>
-      </button>
       <button type="button" aria-label={locale === 'vi' ? 'Đổi giao diện sáng hoặc tối' : 'Toggle light or dark theme'}
         onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground hover:bg-muted">

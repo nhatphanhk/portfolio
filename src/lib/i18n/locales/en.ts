@@ -341,13 +341,6 @@ export const en = {
     last: 'Last page',
   },
 
-  commandPalette: {
-    title: 'Quick navigation',
-    placeholder: 'Type a page name…',
-    empty: 'No results found.',
-    navigation: 'Navigation',
-  },
-
   notFound: {
     title: 'Page not found',
     message: 'The page you\'re looking for doesn\'t exist or may have been moved.',
