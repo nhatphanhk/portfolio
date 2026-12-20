@@ -46,13 +46,13 @@ model Blog {
   author      User         @relation(fields: [authorId], references: [id])
   tags        BlogTag[]
   seriesId    String?
-  seriesOrder Int?         @default(0)
+  seriesOrder Int?
   series      BlogSeries?  @relation(fields: [seriesId], references: [id])
   views       BlogView[]
 
   @@index([status])
   @@index([publishedAt])
-  @@index([slug])
+  @@index([seriesId])
   @@map("blogs")
 }
 
@@ -66,7 +66,6 @@ model BlogView {
   createdAt  DateTime @default(now())
 
   @@unique([blogId, identifier])
-  @@index([blogId])
   @@index([identifier])
   @@map("blog_views")
 }
@@ -453,7 +452,6 @@ model ContentTranslation {
   updatedAt   DateTime @updatedAt
 
   @@unique([entityType, entityId, locale])
-  @@index([entityType, entityId, locale])
   @@map("content_translations")
 }
 

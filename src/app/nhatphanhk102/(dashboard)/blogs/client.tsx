@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useTransition } from 'react';
 import { FileText, Plus, Pencil, Trash2, Search, Filter, Layers, ChevronDown, Eye } from 'lucide-react';
+import { toast } from 'sonner';
 import { DeleteDialog } from '@/components/admin/DeleteDialog';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { AdminPageHeader, ADMIN_PAGE_CLASS } from '@/components/admin/AdminPageHeader';
 import { PaginationControl } from '@/components/ui/PaginationControl';
-import { deleteBlog } from '@/lib/actions/blog';
+import { deleteBlog, publishSelectedBlogs } from '@/lib/actions/blog';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { formatDate } from '@/lib/utils';
@@ -93,6 +94,26 @@ export function AdminBlogsClient({ blogs }: AdminBlogsClientProps) {
     return filtered.slice(start, start + ITEMS_PER_PAGE);
   }, [filtered, currentPage]);
 
+  const [isPending, startTransition] = useTransition();
+  const [selected, setSelected] = useState<string[]>([]);
+  const selectRow = (id: string) => setSelected(previous => previous.includes(id)
+    ? previous.filter(item => item !== id) : [...previous, id]);
+  const allOnPage = paginated.length > 0 && paginated.every(row => selected.includes(row.id));
+  const selectPage = () => setSelected(previous => {
+    const pageIds = paginated.map(row => row.id);
+    return allOnPage ? previous.filter(id => !pageIds.includes(id)) : [...new Set([...previous, ...pageIds])];
+  });
+
+  const publish = () => startTransition(async () => {
+    try {
+      const result = await publishSelectedBlogs(selected);
+      if (!result.ok) throw new Error();
+      toast.success('Đã xuất bản các bài đã chọn.');
+      setSelected([]);
+      router.refresh();
+    } catch { toast.error('Không thể xuất bản các bài đã chọn.'); }
+  });
+
   return (
     <main className={ADMIN_PAGE_CLASS}>
       <AdminPageHeader
@@ -109,6 +130,12 @@ export function AdminBlogsClient({ blogs }: AdminBlogsClientProps) {
           </Link>
         }
       />
+
+      {selected.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm" aria-live="polite">
+        <span>{selected.length} mục đã chọn</span>
+        <button type="button" className="rounded-md border px-3 py-1.5" onClick={publish} disabled={isPending}>Xuất bản</button>
+        <button type="button" className="text-muted-foreground hover:underline" onClick={() => setSelected([])}>Bỏ chọn</button>
+      </div>}
 
       {/* Search & Filter Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -214,6 +241,7 @@ export function AdminBlogsClient({ blogs }: AdminBlogsClientProps) {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 border-b border-border text-foreground/80 font-semibold text-xs uppercase tracking-wider">
                 <tr>
+                  <th className="pl-4"><input type="checkbox" checked={allOnPage} onChange={selectPage} aria-label="Chọn các mục trên trang" /></th>
                   <th className="text-left px-4 py-3.5 font-semibold">Tiêu đề & series</th>
                   <th className="text-left px-4 py-3.5 font-semibold hidden md:table-cell">Thẻ</th>
                   <th className="text-left px-4 py-3.5 font-semibold hidden sm:table-cell">Ngày xuất bản</th>
@@ -229,6 +257,9 @@ export function AdminBlogsClient({ blogs }: AdminBlogsClientProps) {
                     onClick={() => router.push(`/nhatphanhk102/blogs/editor/${blog.id}`)}
                     className="hover:bg-primary/5 cursor-pointer transition-colors group"
                   >
+                    <td className="pl-4" onClick={event => event.stopPropagation()}>
+                      <input type="checkbox" aria-label={'Chọn ' + blog.title} checked={selected.includes(blog.id)} onChange={() => selectRow(blog.id)} />
+                    </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <FileText className="h-4 w-4 text-primary shrink-0" />

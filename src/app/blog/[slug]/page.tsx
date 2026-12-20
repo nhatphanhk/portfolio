@@ -1,12 +1,12 @@
 import { MainLayout } from '@/components';
 import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
-import { getPublicBlogBySlug, getBlogTranslations } from '@/lib/actions/blog';
+import { getPublicBlogBySlug, getPublicBlogs } from '@/lib/actions/blog';
 import { getSeriesForBlog } from '@/lib/actions/series';
 import { BlogPostDetailClient } from '@/components/blog/BlogPostDetailClient';
 import { UserBreadcrumb } from '@/components/UserBreadcrumb';
 import type { Metadata } from 'next';
-import { buildOpenGraph } from '@/lib/constants';
+import { SITE_URL, buildOpenGraph } from '@/lib/constants';
 import { getServerLocale } from '@/lib/i18n/server';
 
 export const revalidate = 3600;
@@ -50,21 +50,35 @@ export default async function BlogPostPage({ params }: Props) {
   if (!post) notFound();
 
   // Fetch session, pre-saved translations, and series data in parallel
-  const [session, translations, seriesData] = await Promise.all([
+  const [session, seriesData, posts] = await Promise.all([
     auth(),
-    getBlogTranslations(post.id),
     post.seriesId ? getSeriesForBlog(post.id, locale) : Promise.resolve(null),
+    getPublicBlogs(locale),
   ]);
 
   const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'ADMIN';
 
+  const related = posts.filter(item => item.id !== post.id && (
+    (post.seriesId && item.seriesId === post.seriesId) || item.tags.some(tag => post.tags.includes(tag))
+  )).slice(0, 3);
+  const structuredData = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.excerpt,
+    url: SITE_URL + '/blog/' + post.slug,
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt,
+    image: post.thumbnailUrl ? new URL(post.thumbnailUrl, SITE_URL).href : undefined,
+  }).replace(/</g, '\\u003c');
   return (
     <MainLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 pt-32">
         {/* Breadcrumb aligned with Header */}
         <UserBreadcrumb
           items={[
-            { label: 'Blogs', href: '/blog' },
+            { label: locale === 'vi' ? 'Bài viết' : 'Blog', href: '/blog' },
             { label: post.title },
           ]}
           className="mb-8"
@@ -72,14 +86,9 @@ export default async function BlogPostPage({ params }: Props) {
 
         <BlogPostDetailClient
           post={post}
+          related={related.map(({ id, slug, title }) => ({ id, slug, title }))}
           seriesData={seriesData}
           isAdmin={isAdmin}
-          initialTranslations={translations.map(t => ({
-            locale: t.locale,
-            title: t.title,
-            excerpt: t.excerpt,
-            content: t.content,
-          }))}
         />
       </div>
     </MainLayout>

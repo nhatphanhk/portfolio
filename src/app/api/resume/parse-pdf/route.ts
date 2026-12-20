@@ -1,3 +1,6 @@
+import { isSameOrigin } from '@/lib/request-origin';
+import { downloadPublicFile } from '@/lib/external-download';
+import { prisma } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureAdmin } from '@/lib/auth-utils';
 import { parseResumePdfText } from '@/lib/pdf-resume-parser';
@@ -32,7 +35,10 @@ if (typeof (global as any).Path2D === 'undefined') {
 }
 
 // pdf-parse dynamic import to avoid any build-time packaging conflicts
+export const maxDuration = 90;
+
 export async function POST(request: NextRequest) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     const ip = getClientIp(request);
     if (!checkRateLimit(`parse-pdf:${ip}`, RATE_LIMIT_PRESETS.AI_PARSING.limit, RATE_LIMIT_PRESETS.AI_PARSING.windowMs)) {
@@ -42,8 +48,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let uploaderEmail: string;
     try {
-      await ensureAdmin();
+      uploaderEmail = (await ensureAdmin()).email;
     } catch {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -57,7 +64,7 @@ export async function POST(request: NextRequest) {
     let fileSize = 0;
     let fileUrl: string | undefined;
 
-    if (file) {
+    if (file instanceof File) {
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       if (!isPdf) {
         return NextResponse.json(
@@ -73,31 +80,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      fileName = file.name;
+      fileName = file.name.replace(/\.pdf$/i, '').replace(/[^a-zA-Z0-9._-]/g, '_') + '.pdf';
       fileSize = file.size;
       const arrayBuffer = await file.arrayBuffer();
       buffer = Buffer.from(arrayBuffer);
-
-      // Save file for persistence / resumeUrl attachment
-      try {
-        if (process.env.BLOB_READ_WRITE_TOKEN) {
-          const blob = await put(`document/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`, buffer, {
-            access: 'public',
-            contentType: 'application/pdf',
-            addRandomSuffix: true,
-          });
-          fileUrl = blob.url;
-        } else {
-          const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-          await fs.mkdir(uploadsDir, { recursive: true });
-          const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-          const filePath = path.join(uploadsDir, safeName);
-          await fs.writeFile(filePath, buffer);
-          fileUrl = `/uploads/${safeName}`;
-        }
-      } catch (saveError) {
-        console.warn('Could not persist file to uploads directory, continuing with parsed data', saveError);
+      if (buffer.subarray(0, 5).toString() !== '%PDF-') {
+        return NextResponse.json({ error: 'Invalid PDF file' }, { status: 400 });
       }
+
     } else if (url) {
       const trimmedUrl = url.trim();
       fileUrl = trimmedUrl;
@@ -115,12 +105,11 @@ export async function POST(request: NextRequest) {
         if (!isSafePublicUrl(trimmedUrl)) {
           return NextResponse.json({ error: 'Đường dẫn URL không an toàn hoặc thuộc mạng nội bộ' }, { status: 400 });
         }
-        const fetchRes = await fetch(trimmedUrl, { redirect: 'error', signal: AbortSignal.timeout(20_000) });
-        if (!fetchRes.ok || Number(fetchRes.headers.get('content-length') || 0) > 15 * 1024 * 1024) {
-          return NextResponse.json({ error: 'Không thể tải file PDF từ URL này' }, { status: 400 });
+        try {
+          ({ buffer } = await downloadPublicFile(trimmedUrl, 15 * 1024 * 1024, 20_000));
+        } catch {
+          return NextResponse.json({ error: 'Unable to download PDF' }, { status: 400 });
         }
-        const arrayBuffer = await fetchRes.arrayBuffer();
-        buffer = Buffer.from(arrayBuffer);
         if (buffer.length > 15 * 1024 * 1024 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
           return NextResponse.json({ error: 'URL không trỏ tới một file PDF hợp lệ (tối đa 15MB)' }, { status: 400 });
         }
@@ -131,6 +120,10 @@ export async function POST(request: NextRequest) {
       }
     } else {
       return NextResponse.json({ error: 'Vui lòng cung cấp file hoặc URL của file PDF' }, { status: 400 });
+    }
+
+    if (buffer.length > 15 * 1024 * 1024 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return NextResponse.json({ error: 'Invalid PDF file' }, { status: 400 });
     }
 
     const useAi = formData.get('useAi') === 'true' || formData.get('useAi') === '1';
@@ -169,6 +162,39 @@ export async function POST(request: NextRequest) {
       }
     } else {
       parsedData = parseResumePdfText(rawText);
+    }
+
+    if (file instanceof File) {
+      // Save file for persistence / resumeUrl attachment
+      try {
+        if (process.env.BLOB_READ_WRITE_TOKEN) {
+          const blob = await put(`document/${Date.now()}-${fileName}`, buffer, {
+            access: 'public',
+            contentType: 'application/pdf',
+            addRandomSuffix: true,
+          });
+          fileUrl = blob.url;
+        } else {
+          const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+          await fs.mkdir(uploadsDir, { recursive: true });
+          const safeName = `${Date.now()}-${fileName}`;
+          const filePath = path.join(uploadsDir, safeName);
+          await fs.writeFile(filePath, buffer);
+          fileUrl = `/uploads/${safeName}`;
+        }
+        const owner = await prisma.user.upsert({
+          where: { email: uploaderEmail },
+          update: {},
+          create: { email: uploaderEmail, name: 'Administrator', password: '', role: 'ADMIN' },
+          select: { id: true },
+        });
+        await prisma.media.create({ data: {
+          url: fileUrl, filename: fileName, size: fileSize, mimetype: 'application/pdf', fileType: 'document',
+          uploadedById: owner.id,
+        } });
+      } catch (saveError) {
+        console.warn('Could not persist file to uploads directory, continuing with parsed data', saveError);
+      }
     }
 
     return NextResponse.json({

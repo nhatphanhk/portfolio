@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+import { isVercelBlobUrl } from '@/lib/utils';
 import { useEffect, useRef } from 'react';
 import { Sparkles, Code2 } from 'lucide-react';
 import type { getProfile } from '@/lib/actions/about';
@@ -29,13 +31,14 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
   const glowOrbRef = useRef<HTMLDivElement>(null);
 
   // Author Gallery Image Fallbacks (Curated high-res images)
-  const authorImg1 = content?.about_author_image_1 || profile.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
-  const authorImg2 = content?.about_author_image_2 || 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=800&q=80';
-  const authorImg3 = content?.about_author_image_3 || 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80';
+  const authorImg1 = content?.about_author_image_1 || profile.avatarUrl || '/icon.png';
+  const authorImg2 = content?.about_author_image_2;
+  const authorImg3 = content?.about_author_image_3;
 
   useEffect(() => {
     if (!sectionRef.current) return;
-    const ctx = gsap.context(() => {
+    const ctx = gsap.matchMedia();
+    ctx.add('(prefers-reduced-motion: no-preference)', () => {
       // ── Ambient background parallax orb ──
       if (glowOrbRef.current && sectionRef.current) {
         gsap.to(glowOrbRef.current, {
@@ -217,12 +220,11 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
             data-about="portrait-card"
             className="relative group rounded-2xl overflow-hidden shadow-lg border border-border/70 bg-card min-h-[280px] sm:min-h-[360px] lg:min-h-0 hover:border-amber-400/40 hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-500"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={authorImg1}
               alt={profile.name}
               className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-              loading="lazy"
+              fill sizes="(min-width: 1024px) 40vw, 100vw" unoptimized={!isVercelBlobUrl(authorImg1)}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
             <div className="absolute bottom-6 left-6 right-6 text-white">
@@ -273,38 +275,35 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
               </div>
             </div>
 
-            {/* Workspace Photos */}
-            <div className="grid grid-cols-2 gap-3">
-              <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+            {(authorImg2 || authorImg3) && <div className="grid grid-cols-2 gap-3">
+              {authorImg2 && <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
+                <Image
                   src={authorImg2}
                   alt={t('landing.aboutWorkspaceLabel')}
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                  loading="lazy"
+                  fill sizes="(min-width: 1024px) 40vw, 100vw" unoptimized={!isVercelBlobUrl(authorImg2)}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
                 <div className="absolute bottom-2.5 left-3 right-3 text-white">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{t('landing.aboutWorkspaceLabel')}</p>
                   <p className="text-[11px] font-semibold text-slate-100 leading-tight">{t('landing.aboutWorkspaceCaption')}</p>
                 </div>
-              </div>
+              </div>}
 
-              <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+            {authorImg3 &&   <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
+                <Image
                   src={authorImg3}
                   alt={t('landing.aboutActionCaption')}
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                  loading="lazy"
+                  fill sizes="(min-width: 1024px) 40vw, 100vw" unoptimized={!isVercelBlobUrl(authorImg3)}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
                 <div className="absolute bottom-2.5 left-3 right-3 text-white">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-blue-300">{t('landing.aboutActionLabel')}</p>
                   <p className="text-[11px] font-semibold text-slate-100 leading-tight">{t('landing.aboutActionCaption')}</p>
                 </div>
-              </div>
-            </div>
+              </div>}
+            </div>}
           </div>
         </div>
       </div>

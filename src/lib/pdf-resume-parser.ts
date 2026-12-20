@@ -439,12 +439,14 @@ function parseEducation(text: string): ParsedEducation[] {
       };
       if (dateMatch) {
         currentEdu.startDate = formatMonthYear(dateMatch[1]);
-        currentEdu.endDate = formatMonthYear(dateMatch[2]);
+        currentEdu.isCurrent = /present|current|nay|hi\u1ec7n/i.test(dateMatch[2]);
+        currentEdu.endDate = currentEdu.isCurrent ? undefined : formatMonthYear(dateMatch[2]);
       }
     } else if (currentEdu) {
       if (dateMatch && !currentEdu.startDate) {
         currentEdu.startDate = formatMonthYear(dateMatch[1]);
-        currentEdu.endDate = formatMonthYear(dateMatch[2]);
+        currentEdu.isCurrent = /present|current|nay|hi\u1ec7n/i.test(dateMatch[2]);
+        currentEdu.endDate = currentEdu.isCurrent ? undefined : formatMonthYear(dateMatch[2]);
       } else if (/(?:gpa|điểm|grade)[:\s]*([\d.]+(?:\s*\/\s*[\d.]+)?)/i.test(line)) {
         const gpaMatch = line.match(/(?:gpa|điểm|grade)[:\s]*([\d.]+(?:\s*\/\s*[\d.]+)?)/i);
         if (gpaMatch) currentEdu.gpa = gpaMatch[1];

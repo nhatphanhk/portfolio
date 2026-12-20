@@ -16,6 +16,7 @@ import { saveSiteContentBundle, type SiteContentBundle } from '@/lib/actions/sit
 import { UnsavedChangesDialog } from '@/components/admin/UnsavedChangesDialog';
 import { useConfirmDialog } from '@/components/admin/DeleteDialog';
 import { AdminPageHeader, ADMIN_PAGE_CLASS } from '@/components/admin/AdminPageHeader';
+import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import {
   DEFAULT_SITE_CONTENT,
@@ -194,6 +195,9 @@ export function AdminLandingClient({ initialItems, initialBundle }: Props) {
       }
     });
   };
+
+  useSaveShortcut(handleSave, isDirty && !isPending && !isTranslating);
+
 
   const sections = [
     {
@@ -394,6 +398,12 @@ export function AdminLandingClient({ initialItems, initialBundle }: Props) {
         })}
       </div>
 
+      {isDirty && <div className="sticky bottom-0 z-10 flex justify-end border-t border-border bg-card/95 p-3 backdrop-blur">
+        <button type="button" onClick={handleSave} disabled={isPending || isTranslating}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+          {isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+        </button>
+      </div>}
       <UnsavedChangesDialog
         open={leaveGuard.isBlocking}
         onOpenChange={open => {

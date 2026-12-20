@@ -184,7 +184,10 @@ export function scanAndRehostDocumentImages(editor: any) {
         try {
           const file = dataUriToFile(src);
           imagesToUpdate.push({ oldSrc: src, file });
-        } catch {}
+        } catch {
+          updateImageSrcInEditor(editor, src);
+          toast.error('Không đọc được ảnh nhúng trong tài liệu.');
+        }
       } else if (!isSelfHosted(src) && src.startsWith('http')) {
         imagesToUpdate.push({ oldSrc: src, isExternalUrl: true });
       }
@@ -210,6 +213,10 @@ export function scanAndRehostDocumentImages(editor: any) {
       })
       .catch(err => {
         console.warn('Rehost image error:', err);
+        if (item.file) {
+          updateImageSrcInEditor(editor, item.oldSrc);
+          toast.error('Không tải được ảnh nhúng trong tài liệu.');
+        }
         completed++;
         if (completed === count) {
           toast.info('Hoàn tất xử lý ảnh.', { id: toastId });
@@ -221,16 +228,15 @@ export function scanAndRehostDocumentImages(editor: any) {
 /**
  * Updates all image nodes having `oldSrc` to `newSrc` in ProseMirror document
  */
-function updateImageSrcInEditor(editor: any, oldSrc: string, newSrc: string) {
+function updateImageSrcInEditor(editor: any, oldSrc: string, newSrc?: string) {
   const { tr } = editor.state;
   let modified = false;
 
   editor.state.doc.descendants((node: any, pos: number) => {
     if (node.type.name === 'image' && node.attrs.src === oldSrc) {
-      tr.setNodeMarkup(pos, undefined, {
-        ...node.attrs,
-        src: newSrc,
-      });
+      const currentPos = tr.mapping.map(pos);
+      if (newSrc) tr.setNodeMarkup(currentPos, undefined, { ...node.attrs, src: newSrc });
+      else tr.delete(currentPos, currentPos + node.nodeSize);
       modified = true;
     }
   });

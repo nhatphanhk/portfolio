@@ -44,6 +44,17 @@ export const ALLOWED_IFRAME_HOSTS = [
   'www.google.com',
 ];
 
+export const RICH_CONTENT_SANITIZE_CONFIG = {
+  ADD_TAGS: RICH_CONTENT_ADD_TAGS,
+  ADD_ATTR: RICH_CONTENT_ADD_ATTR,
+};
+
+export function filterIframe(node: Node, data: { tagName: string }) {
+  if (data.tagName === 'iframe' && !isAllowedIframeSrc((node as Element).getAttribute('src') ?? '')) {
+    node.parentNode?.removeChild(node);
+  }
+}
+
 export function isAllowedIframeSrc(src: string): boolean {
   try {
     const url = new URL(src);
@@ -73,7 +84,8 @@ export function sanitizeBasicServer(html: string): string {
     }
   };
   let out = html
-    .replace(/<(script|style|object|embed|base|meta|link|form|noscript)\b[\s\S]*?(?:<\/\1\s*>|\/>|>)/gi, '')
+    .replace(/<(script|style|object|form|noscript)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
+    .replace(/<(embed|base|meta|link)\b[^>]*>/gi, '')
     .replace(/<\/(script|style|object|embed|form|noscript)\s*>/gi, '');
   let prev: string;
   do {

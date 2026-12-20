@@ -34,7 +34,7 @@ export async function NotFoundView({ variant = 'page' }: { variant?: 'page' | 'b
             </Link>
             <Link
               href={secondary.href}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 border border-border rounded-lg font-medium text-foreground hover:bg-accent transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 border border-border rounded-lg font-medium text-foreground hover:bg-muted transition-colors"
             >
               {secondary.label}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

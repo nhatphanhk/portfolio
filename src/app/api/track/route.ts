@@ -1,3 +1,4 @@
+import { isSameOrigin } from '@/lib/request-origin';
 import { NextRequest, NextResponse, after, userAgent } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
@@ -49,6 +50,7 @@ function toDevice(type: string | undefined): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   const ip = getClientIp(req);
   if (!checkRateLimit(`track:${ip}`, RATE_LIMIT_PRESETS.PAGE_VIEW.limit, RATE_LIMIT_PRESETS.PAGE_VIEW.windowMs)) {
     return new NextResponse(null, { status: 429 });

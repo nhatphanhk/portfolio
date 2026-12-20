@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import DOMPurify from 'dompurify';
-import { RICH_CONTENT_ADD_ATTR, RICH_CONTENT_ADD_TAGS } from '@/lib/blog-utils';
+import { sanitizeRichHtmlForPreview } from '@/lib/sanitize-html-client';
 import {
   Dialog,
   DialogContent,
@@ -49,14 +48,11 @@ interface TranslationPreviewDialogProps {
   /** Resolves false when the user backs out, which keeps the preview open. */
   onApplyToEditor: (data: TranslatedData) => boolean | Promise<boolean>;
   onSaveToDb: (data: TranslatedData) => Promise<void>;
-  onApplyAndSave: (data: TranslatedData) => Promise<void>;
 }
 
 /** AI output and the pasted original are untrusted HTML; sanitize before injecting. */
 const safeHtml = (html: string | null | undefined): string =>
-  typeof window === 'undefined'
-    ? ''
-    : DOMPurify.sanitize(html || '', { ADD_TAGS: RICH_CONTENT_ADD_TAGS, ADD_ATTR: RICH_CONTENT_ADD_ATTR });
+  typeof window === 'undefined' ? '' : sanitizeRichHtmlForPreview(html || '');
 
 export function TranslationPreviewDialog({
   open,
@@ -66,7 +62,6 @@ export function TranslationPreviewDialog({
   targetLocale = 'vi',
   onApplyToEditor,
   onSaveToDb,
-  onApplyAndSave,
 }: TranslationPreviewDialogProps) {
   const [editedData, setEditedData] = useState<TranslatedData>({
     title: '',
@@ -80,7 +75,6 @@ export function TranslationPreviewDialog({
   const [copiedHtml, setCopiedHtml] = useState(false);
 
   const [isSavingDb, setIsSavingDb] = useState(false);
-  const [isApplyingAndSaving, setIsApplyingAndSaving] = useState(false);
 
   // Sync refs for side-by-side compare scrolling
   const origRef = useRef<HTMLDivElement>(null);
@@ -186,17 +180,6 @@ export function TranslationPreviewDialog({
     }
   };
 
-  const handleApplyAndSave = async () => {
-    setIsApplyingAndSaving(true);
-    try {
-      await onApplyAndSave(editedData);
-      onOpenChange(false);
-    } catch {
-      // keep the dialog open so the edited translation is not lost
-    } finally {
-      setIsApplyingAndSaving(false);
-    }
-  };
 
   const handleApplyOnly = async () => {
     if (await onApplyToEditor(editedData)) onOpenChange(false);
@@ -495,7 +478,7 @@ export function TranslationPreviewDialog({
             <button
               type="button"
               onClick={handleSaveDb}
-              disabled={isSavingDb || isApplyingAndSaving}
+              disabled={isSavingDb}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
               title="Lưu bản dịch vào CSDL PostgreSQL để độc giả website xem tức thì"
             >
@@ -503,21 +486,6 @@ export function TranslationPreviewDialog({
               Lưu vào CSDL
             </button>
 
-            {/* Option 3: Both Apply & Save */}
-            <button
-              type="button"
-              onClick={handleApplyAndSave}
-              disabled={isSavingDb || isApplyingAndSaving}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
-              title="Vừa thay thế nội dung trong trình soạn thảo, vừa lưu vào CSDL"
-            >
-              {isApplyingAndSaving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              Áp dụng & Lưu CSDL
-            </button>
           </div>
         </DialogFooter>
       </DialogContent>

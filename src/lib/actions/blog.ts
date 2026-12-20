@@ -1,12 +1,13 @@
 'use server';
 
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma, prismaErrorMessage } from '@/lib/db';
+import type { Prisma } from '@/generated/prisma/client';
 import { z } from 'zod';
 import { ensureAdmin } from '@/lib/auth-utils';
 import { smartReorderSeriesBlogs, compactSeriesOrders } from '@/lib/series-order';
-import { slugify } from '@/lib/utils';
+import { slugifyTag } from '@/lib/utils';
 import { estimateReadMinutes } from '@/lib/blog-utils';
 import { sanitizeRichHtml } from '@/lib/sanitize-html';
 
@@ -46,7 +47,7 @@ async function ensureAdminUser(): Promise<string> {
     data: {
       id: ADMIN_AUTHOR_ID,
       email: process.env.ADMIN_EMAIL ?? 'admin@portfolio.dev',
-      password: process.env.ADMIN_PASSWORD_HASH ?? '',
+      password: '',
       name: 'Administrator',
       role: 'ADMIN',
     },
@@ -55,20 +56,17 @@ async function ensureAdminUser(): Promise<string> {
 }
 
 /** Get or create tags by name, return their IDs */
-async function syncTags(tagNames: string[]): Promise<string[]> {
-  const ids: string[] = [];
-  for (const name of tagNames) {
-    const trimmed = name.trim();
-    if (!trimmed) continue;
-    const slug = slugify(trimmed);
-    const tag = await prisma.tag.upsert({
-      where: { slug },
-      create: { name: trimmed, slug },
-      update: {},
-    });
-    ids.push(tag.id);
+async function syncTags(db: Prisma.TransactionClient, tagNames: string[]): Promise<string[]> {
+  const tags = new Map<string, string>();
+  for (const value of tagNames) {
+    const name = value.trim();
+    const slug = slugifyTag(name);
+    if (slug && !tags.has(slug)) tags.set(slug, name);
   }
-  return ids;
+  if (!tags.size) return [];
+  await db.tag.createMany({ data: [...tags].map(([slug, name]) => ({ slug, name })), skipDuplicates: true });
+  const rows = await db.tag.findMany({ where: { slug: { in: [...tags.keys()] } }, select: { id: true } });
+  return rows.map(row => row.id);
 }
 
 export async function createBlog(formData: BlogFormData) {
@@ -88,39 +86,45 @@ export async function createBlog(formData: BlogFormData) {
           .map(t => t.trim())
           .filter(Boolean)
       : [];
-    const tagIds = await syncTags(tagNames);
+    const newBlog = await prisma.$transaction(async tx => {
+      const tagIds = await syncTags(tx, tagNames);
 
-    const parsedSeriesOrder =
-      seriesOrder != null && Number(seriesOrder) > 0 ? Number(seriesOrder) : null;
-    const targetSeriesId = seriesId || null;
+      const parsedSeriesOrder =
+        seriesOrder != null && Number(seriesOrder) > 0 ? Number(seriesOrder) : null;
+      const targetSeriesId = seriesId || null;
 
-    const newBlog = await prisma.blog.create({
-      data: {
-        ...rest,
-        seriesId: targetSeriesId,
-        seriesOrder: parsedSeriesOrder,
-        thumbnailUrl: thumbnailUrl || undefined,
-        authorId,
-        publishedAt: rest.status === 'PUBLISHED' ? new Date() : undefined,
-        tags: {
-          create: tagIds.map(tagId => ({ tagId })),
+      const newBlog = await tx.blog.create({
+        data: {
+          ...rest,
+          seriesId: targetSeriesId,
+          seriesOrder: parsedSeriesOrder,
+          thumbnailUrl: thumbnailUrl || undefined,
+          authorId,
+          publishedAt: rest.status === 'PUBLISHED' ? new Date() : undefined,
+          tags: {
+            createMany: { data: tagIds.map(tagId => ({ tagId })), skipDuplicates: true },
+          },
         },
-      },
-    });
-
-    if (targetSeriesId) {
-      await smartReorderSeriesBlogs({
-        seriesId: targetSeriesId,
-        targetBlogId: newBlog.id,
-        desiredOrder: parsedSeriesOrder,
       });
-    }
 
-    revalidateTag('blogs', 'max');
-    revalidateTag('series', 'max');
+      if (targetSeriesId) {
+        await smartReorderSeriesBlogs(tx, {
+          seriesId: targetSeriesId,
+          targetBlogId: newBlog.id,
+          desiredOrder: parsedSeriesOrder,
+        });
+      }
+      return newBlog;
+    }, { isolationLevel: 'Serializable' });
+
+    updateTag('blogs');
+    updateTag('series');
     revalidatePath('/nhatphanhk102/blogs');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
+    revalidatePath('/blog/series/[slug]', 'page');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true, id: newBlog.id };
   } catch (err) {
@@ -145,51 +149,57 @@ export async function updateBlog(id: string, formData: BlogFormData) {
           .map(t => t.trim())
           .filter(Boolean)
       : [];
-    const tagIds = await syncTags(tagNames);
+    const oldBlog = await prisma.$transaction(async tx => {
+      const tagIds = await syncTags(tx, tagNames);
 
-    const oldBlog = await prisma.blog.findUnique({
-      where: { id },
-      select: { seriesId: true, seriesOrder: true, slug: true, publishedAt: true },
-    });
-
-    const parsedSeriesOrder =
-      seriesOrder != null && Number(seriesOrder) > 0 ? Number(seriesOrder) : null;
-    const targetSeriesId = seriesId || null;
-
-    await prisma.blog.update({
-      where: { id },
-      data: {
-        ...rest,
-        seriesId: targetSeriesId,
-        seriesOrder: parsedSeriesOrder,
-        thumbnailUrl: thumbnailUrl || null,
-        // First publish stamps the date; unpublish/republish keeps it so ordering and the
-        // sitemap do not jump around.
-        publishedAt: rest.status === 'PUBLISHED' ? (oldBlog?.publishedAt ?? new Date()) : undefined,
-        tags: {
-          deleteMany: {},
-          create: tagIds.map(tagId => ({ tagId })),
-        },
-      },
-    });
-
-    // Smart series insertion & reordering
-    if (targetSeriesId || oldBlog?.seriesId) {
-      await smartReorderSeriesBlogs({
-        seriesId: targetSeriesId,
-        targetBlogId: id,
-        desiredOrder: parsedSeriesOrder,
-        previousSeriesId: oldBlog?.seriesId,
+      const oldBlog = await tx.blog.findUnique({
+        where: { id },
+        select: { seriesId: true, seriesOrder: true, slug: true, publishedAt: true },
       });
-    }
 
-    revalidateTag('blogs', 'max');
-    revalidateTag('series', 'max');
+      const parsedSeriesOrder =
+        seriesOrder != null && Number(seriesOrder) > 0 ? Number(seriesOrder) : null;
+      const targetSeriesId = seriesId || null;
+
+      await tx.blog.update({
+        where: { id },
+        data: {
+          ...rest,
+          seriesId: targetSeriesId,
+          seriesOrder: parsedSeriesOrder,
+          thumbnailUrl: thumbnailUrl || null,
+          // First publish stamps the date; unpublish/republish keeps it so ordering and the
+          // sitemap do not jump around.
+          publishedAt: rest.status === 'PUBLISHED' ? (oldBlog?.publishedAt ?? new Date()) : undefined,
+          tags: {
+            deleteMany: {},
+            createMany: { data: tagIds.map(tagId => ({ tagId })), skipDuplicates: true },
+          },
+        },
+      });
+
+      // Smart series insertion & reordering
+      if (targetSeriesId || oldBlog?.seriesId) {
+        await smartReorderSeriesBlogs(tx, {
+          seriesId: targetSeriesId,
+          targetBlogId: id,
+          desiredOrder: parsedSeriesOrder,
+          previousSeriesId: oldBlog?.seriesId,
+        });
+      }
+      return oldBlog;
+    }, { isolationLevel: 'Serializable' });
+
+    updateTag('blogs');
+    updateTag('series');
     revalidatePath('/nhatphanhk102/blogs');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
+    revalidatePath('/blog/series/[slug]', 'page');
     revalidatePath(`/blog/${rest.slug}`);
     if (oldBlog?.slug && oldBlog.slug !== rest.slug) revalidatePath(`/blog/${oldBlog.slug}`);
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true };
   } catch (err) {
@@ -201,30 +211,22 @@ export async function updateBlog(id: string, formData: BlogFormData) {
 export async function deleteBlog(id: string) {
   try {
     await ensureAdmin();
-    const blog = await prisma.blog.findUnique({
-      where: { id },
-      select: { slug: true, seriesId: true },
-    });
-    if (!blog) {
-      revalidateTag('blogs', 'max');
-    revalidateTag('series', 'max');
-      revalidatePath('/nhatphanhk102/blogs');
-      revalidatePath('/blog');
-      revalidatePath('/blog/series');
-      return { ok: true };
-    }
-
-    if (blog.seriesId) {
-      await compactSeriesOrders(blog.seriesId, id);
-    }
-
-    await prisma.blog.delete({ where: { id } });
-    revalidateTag('blogs', 'max');
-    revalidateTag('series', 'max');
+    const blog = await prisma.$transaction(async tx => {
+      const blog = await tx.blog.findUnique({ where: { id }, select: { slug: true, seriesId: true } });
+      await tx.contentTranslation.deleteMany({ where: { entityType: 'blog', entityId: id } });
+      await tx.blog.deleteMany({ where: { id } });
+      if (blog?.seriesId) await compactSeriesOrders(tx, blog.seriesId, id);
+      return blog;
+    }, { isolationLevel: 'Serializable' });
+    updateTag('blogs');
+    updateTag('series');
     revalidatePath('/nhatphanhk102/blogs');
     revalidatePath('/blog');
     revalidatePath('/blog/series');
-    revalidatePath(`/blog/${blog.slug}`);
+    revalidatePath('/blog/series/[slug]', 'page');
+    if (blog) revalidatePath(`/blog/${blog.slug}`);
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true };
   } catch (error) {
@@ -317,14 +319,15 @@ export const getPublicBlogBySlug = async (slug: string, locale: 'vi' | 'en' = 'e
 
         // Posts are authored in Vietnamese; apply the stored English translation when asked.
         const isEn = locale === 'en';
-        let trans: { title?: string | null; excerpt?: string | null; content?: string | null } | undefined;
-        if (isEn) {
-          const { getBatchEntityTranslationsFromDb } = await import('@/lib/gemini-translate');
-          trans = (await getBatchEntityTranslationsFromDb('blog', [b.id], 'en')).get(b.id);
-        }
+        const translation = await prisma.contentTranslation.findUnique({
+          where: { entityType_entityId_locale: { entityType: 'blog', entityId: b.id, locale: 'en' } },
+          select: { title: true, excerpt: true, ...(isEn ? { content: true } : {}) },
+        });
+        const trans = isEn ? translation : null;
 
         return {
           id: b.id,
+          hasEnglishTranslation: Boolean(translation),
           title: isEn && trans?.title ? trans.title : b.title,
           slug: b.slug,
           excerpt: isEn && trans?.excerpt ? trans.excerpt : (b.excerpt || ''),
@@ -411,9 +414,10 @@ export async function saveBlogTranslationAction(
     }
 
     const saved = await prisma.blog.findUnique({ where: { id: blogId }, select: { slug: true } });
-    revalidateTag('blogs', 'max');
-    revalidateTag('series', 'max');
+    updateTag('blogs');
+    updateTag('series');
     revalidatePath('/blog');
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     if (saved?.slug) revalidatePath(`/blog/${saved.slug}`);
     revalidatePath(`/nhatphanhk102/blogs/editor/${blogId}`);
@@ -426,6 +430,7 @@ export async function saveBlogTranslationAction(
 
 /** Get all saved translations for a blog */
 export async function getBlogTranslations(blogId: string) {
+  await ensureAdmin();
   try {
     return await prisma.contentTranslation.findMany({
       where: { entityType: 'blog', entityId: blogId },
@@ -434,4 +439,24 @@ export async function getBlogTranslations(blogId: string) {
     console.error('getBlogTranslations error:', err);
     return [];
   }
+}
+
+export async function publishSelectedBlogs(ids: string[]) {
+  await ensureAdmin();
+  const parsed = z.string().min(1).array().nonempty().safeParse(ids);
+  if (!parsed.success) return { ok: false };
+  await prisma.$transaction([
+    prisma.blog.updateMany({
+      where: { id: { in: parsed.data }, publishedAt: null },
+      data: { status: 'PUBLISHED', publishedAt: new Date() },
+    }),
+    prisma.blog.updateMany({ where: { id: { in: parsed.data } }, data: { status: 'PUBLISHED' } }),
+  ]);
+  updateTag('blogs');
+  updateTag('series');
+  revalidatePath('/nhatphanhk102', 'layout');
+  revalidatePath('/sitemap.xml');
+  revalidatePath('/journey');
+  revalidatePath('/blog', 'layout');
+  return { ok: true };
 }

@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { DeleteDialog } from '@/components/admin/DeleteDialog';
 import { AdminPageHeader, ADMIN_PAGE_CLASS } from '@/components/admin/AdminPageHeader';
 import { PaginationControl } from '@/components/ui/PaginationControl';
-import { deleteContact, updateContactStatus } from '@/lib/actions/contact';
+import { deleteContact, updateContactStatus, updateSelectedMessages } from '@/lib/actions/contact';
 import { formatDate } from '@/lib/utils';
 
 type ContactStatus = 'UNREAD' | 'READ' | 'REPLIED';
@@ -95,12 +95,48 @@ export function AdminContactsClient({ contacts }: { contacts: Contact[] }) {
 
   const unreadCount = rows.filter(c => c.status === 'UNREAD').length;
 
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectRow = (id: string) => setSelected(previous => previous.includes(id)
+    ? previous.filter(item => item !== id) : [...previous, id]);
+  const allOnPage = paginatedContacts.length > 0 && paginatedContacts.every(row => selected.includes(row.id));
+  const selectPage = () => setSelected(previous => {
+    const pageIds = paginatedContacts.map(row => row.id);
+    return allOnPage ? previous.filter(id => !pageIds.includes(id)) : [...new Set([...previous, ...pageIds])];
+  });
+
+  const updateMessages = async (operation: 'read' | 'delete') => {
+    const result = await updateSelectedMessages(selected, operation);
+    if (result.ok) {
+      setRows(previous => operation === 'delete' ? previous.filter(row => !selected.includes(row.id))
+        : previous.map(row => selected.includes(row.id) && row.status === 'UNREAD' ? { ...row, status: 'READ' } : row));
+      setSelected([]);
+    }
+    return result;
+  };
+  const markRead = () => startTransition(async () => {
+    try {
+      if (!(await updateMessages('read')).ok) throw new Error();
+      toast.success('Đã đánh dấu đã đọc.');
+    } catch { toast.error('Không thể cập nhật các tin nhắn đã chọn.'); }
+  });
+
   return (
     <main className={ADMIN_PAGE_CLASS}>
       <AdminPageHeader
         title="Hộp thư liên hệ"
         description={`${rows.length} tin nhắn từ form liên hệ, ${unreadCount} chưa đọc. Khách qua cổng chào nằm ở mục Khách truy cập.`}
       />
+
+      {selected.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm" aria-live="polite">
+        <span>{selected.length} mục đã chọn</span>
+        <button type="button" className="rounded-md border px-3 py-1.5" onClick={markRead} disabled={isPending}>Đánh dấu đã đọc</button>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-destructive" onClick={() => setConfirmBulkDelete(true)} disabled={isPending}>Xóa đã chọn</button>
+        <button type="button" className="text-muted-foreground hover:underline" onClick={() => setSelected([])}>Bỏ chọn</button>
+      </div>}
+      <DeleteDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}
+        title={'Xóa ' + selected.length + ' tin nhắn đã chọn?'} successMessage="Đã xóa các tin nhắn đã chọn."
+        onConfirm={() => updateMessages('delete')} />
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -156,6 +192,7 @@ export function AdminContactsClient({ contacts }: { contacts: Contact[] }) {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 border-b border-border text-muted-foreground font-semibold text-xs uppercase tracking-wider">
                 <tr>
+                  <th className="pl-4"><input type="checkbox" checked={allOnPage} onChange={selectPage} aria-label="Chọn các mục trên trang" /></th>
                   <th className="text-left px-4 py-3.5 font-semibold">Người gửi</th>
                   <th className="text-left px-4 py-3.5 font-semibold hidden md:table-cell">Nội dung</th>
                   <th className="text-left px-4 py-3.5 font-semibold hidden sm:table-cell">Ngày gửi</th>
@@ -170,6 +207,9 @@ export function AdminContactsClient({ contacts }: { contacts: Contact[] }) {
                     onClick={() => openMessage(contact)}
                     className="hover:bg-primary/5 cursor-pointer transition-colors group"
                   >
+                    <td className="pl-4" onClick={event => event.stopPropagation()}>
+                      <input type="checkbox" aria-label={'Chọn ' + contact.name} checked={selected.includes(contact.id)} onChange={() => selectRow(contact.id)} />
+                    </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <div className="flex-shrink-0 h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-xs border border-primary/20">

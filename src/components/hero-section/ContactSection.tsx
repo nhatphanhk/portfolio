@@ -107,12 +107,13 @@ export default function ContactSection({ profile, socialLinks, hideHeader = fals
                     type="text"
                     placeholder={t('contact.namePlaceholder')}
                     {...register('name')}
+                    autoComplete="name" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'contact-name-error' : undefined}
                     className={`w-full px-4 py-2.5 rounded-lg border bg-white text-foreground text-sm shadow-xs transition-colors outline-none focus:ring-2 focus:ring-ring ${
                       errors.name ? 'border-destructive' : 'border-border/80 hover:border-foreground/40'
                     }`}
                   />
                   {errors.name && (
-                    <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+                    <p id="contact-name-error" className="mt-1 text-xs text-destructive">{errors.name.message}</p>
                   )}
                 </div>
 
@@ -126,12 +127,13 @@ export default function ContactSection({ profile, socialLinks, hideHeader = fals
                     type="email"
                     placeholder={t('contact.emailPlaceholder')}
                     {...register('email')}
+                    autoComplete="email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'contact-email-error' : undefined}
                     className={`w-full px-4 py-2.5 rounded-lg border bg-white text-foreground text-sm shadow-xs transition-colors outline-none focus:ring-2 focus:ring-ring ${
                       errors.email ? 'border-destructive' : 'border-border/80 hover:border-foreground/40'
                     }`}
                   />
                   {errors.email && (
-                    <p className="mt-1 text-xs text-destructive">{errors.email.message}</p>
+                    <p id="contact-email-error" className="mt-1 text-xs text-destructive">{errors.email.message}</p>
                   )}
                 </div>
               </div>
@@ -146,12 +148,13 @@ export default function ContactSection({ profile, socialLinks, hideHeader = fals
                   type="text"
                   placeholder={t('contact.subjectPlaceholder')}
                   {...register('subject')}
+                    autoComplete="off" aria-invalid={Boolean(errors.subject)} aria-describedby={errors.subject ? 'contact-subject-error' : undefined}
                   className={`w-full px-4 py-2.5 rounded-lg border bg-white text-foreground text-sm shadow-xs transition-colors outline-none focus:ring-2 focus:ring-ring ${
                     errors.subject ? 'border-destructive' : 'border-border/80 hover:border-foreground/40'
                   }`}
                 />
                 {errors.subject && (
-                  <p className="mt-1 text-xs text-destructive">{errors.subject.message}</p>
+                  <p id="contact-subject-error" className="mt-1 text-xs text-destructive">{errors.subject.message}</p>
                 )}
               </div>
 
@@ -165,12 +168,13 @@ export default function ContactSection({ profile, socialLinks, hideHeader = fals
                   rows={5}
                   placeholder={t('contact.messagePlaceholder')}
                   {...register('message')}
+                    autoComplete="off" aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'contact-message-error' : undefined}
                   className={`w-full px-4 py-2.5 rounded-lg border bg-white text-foreground text-sm shadow-xs resize-none transition-colors outline-none focus:ring-2 focus:ring-ring ${
                     errors.message ? 'border-destructive' : 'border-border/80 hover:border-foreground/40'
                   }`}
                 />
                 {errors.message && (
-                  <p className="mt-1 text-xs text-destructive">{errors.message.message}</p>
+                  <p id="contact-message-error" className="mt-1 text-xs text-destructive">{errors.message.message}</p>
                 )}
               </div>
 

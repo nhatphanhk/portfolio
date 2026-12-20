@@ -1,14 +1,9 @@
 import 'server-only';
 import DOMPurify from 'isomorphic-dompurify';
-import { RICH_CONTENT_ADD_ATTR, RICH_CONTENT_ADD_TAGS, isAllowedIframeSrc } from '@/lib/blog-utils';
+import { filterIframe, RICH_CONTENT_SANITIZE_CONFIG } from '@/lib/blog-utils';
 
 // Embeds are only allowed from known hosts (YouTube, Vimeo, CodeSandbox, …).
-DOMPurify.addHook('uponSanitizeElement', (node, data) => {
-  if (data.tagName === 'iframe') {
-    const src = (node as Element).getAttribute?.('src') ?? '';
-    if (!isAllowedIframeSrc(src)) node.parentNode?.removeChild(node);
-  }
-});
+DOMPurify.addHook('uponSanitizeElement', filterIframe);
 
 /**
  * Sanitizes rich HTML (blog/project bodies, AI translations) **before it is stored**, with the
@@ -18,5 +13,5 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
  */
 export function sanitizeRichHtml(html: string | null | undefined): string {
   if (!html) return '';
-  return DOMPurify.sanitize(html, { ADD_TAGS: RICH_CONTENT_ADD_TAGS, ADD_ATTR: RICH_CONTENT_ADD_ATTR });
+  return DOMPurify.sanitize(html, RICH_CONTENT_SANITIZE_CONFIG);
 }

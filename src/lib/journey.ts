@@ -46,7 +46,10 @@ export interface JourneyData {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const dayKey = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
+const journeyDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const dayKey = (date: Date | string) => journeyDate.format(new Date(date));
 
 function streaks(days: string[], today: string): { current: number; longest: number } {
   const set = new Set(days);

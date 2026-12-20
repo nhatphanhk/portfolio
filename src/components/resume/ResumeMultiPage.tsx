@@ -104,6 +104,7 @@ export interface ActivityData {
 
 interface ResumeMultiPageProps {
   profile: ProfileData;
+  savedSectionLayout?: string;
   experiences: ExperienceData[];
   socialLinks: SocialLinkData[];
   education: EducationData[];
@@ -185,6 +186,7 @@ interface HarvardPageData {
 
 export function ResumeMultiPage({
   profile: rawProfile,
+  savedSectionLayout,
   experiences: rawExperiences,
   socialLinks,
   education,
@@ -230,8 +232,8 @@ export function ResumeMultiPage({
   const [viewMode, setViewMode] = useState<'stack' | 'paged'>('stack');
 
   const sectionLayout = useMemo(
-    () => parseSectionLayout(profile.interests),
-    [profile.interests]
+    () => parseSectionLayout(savedSectionLayout ?? profile.interests),
+    [savedSectionLayout, profile.interests]
   );
 
   const isHarvard = sectionLayout.templateStyle !== 'modern';
@@ -1116,13 +1118,12 @@ export function ResumeMultiPage({
           // ── 🏛️ HARVARD PUBLIC VIEW ─────────────────────────────
           harvardPages.map((page, idx) => {
             const isVisible = viewMode === 'stack' || clampedPageTab === page.pageNumber;
-            if (!isVisible) return null;
 
             return (
               <div
                 key={`harvard-page-${page.pageNumber}`}
-                className="relative print:break-after-page print:mb-0"
-                style={{ breakAfter: idx < totalPages - 1 ? 'page' : 'auto' }}
+                className={isVisible ? "relative print:mb-0" : "relative hidden print:block print:mb-0"}
+                data-print-break={idx < totalPages - 1 ? 'page' : undefined}
               >
                 {totalPages > 1 && (
                   <div className="max-w-4xl mx-auto flex items-center justify-between mb-2 px-1 text-xs text-muted-foreground print:hidden">
@@ -1216,13 +1217,12 @@ export function ResumeMultiPage({
           // ── 📐 MODERN PUBLIC VIEW ──────────────────────────────
           modernPages.map((page, idx) => {
             const isVisible = viewMode === 'stack' || clampedPageTab === page.pageNumber;
-            if (!isVisible) return null;
 
             return (
               <div
                 key={`modern-page-${page.pageNumber}`}
-                className="relative print:break-after-page print:mb-0"
-                style={{ breakAfter: idx < totalPages - 1 ? 'page' : 'auto' }}
+                className={isVisible ? "relative print:mb-0" : "relative hidden print:block print:mb-0"}
+                data-print-break={idx < totalPages - 1 ? 'page' : undefined}
               >
                 {totalPages > 1 && (
                   <div className="max-w-4xl mx-auto flex items-center justify-between mb-2 px-1 text-xs text-muted-foreground print:hidden">
@@ -1290,7 +1290,7 @@ export function ResumeMultiPage({
                         </header>
                       )}
 
-                      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1px_1fr] gap-6 lg:gap-8 min-w-0">
+                      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1px_1fr] print:grid-cols-[2fr_1px_1fr] gap-6 lg:gap-8 min-w-0">
                         <div className="flex flex-col gap-7 min-h-[50px] min-w-0">
                           {page.left.sections.map(secId =>
                             renderModernSection(secId, page.left, page.pageNumber)

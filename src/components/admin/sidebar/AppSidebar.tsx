@@ -129,11 +129,9 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export function AppSidebar({
-  userEmail,
-  userName,
+export function AppSidebar({ userEmail, userName, draftCount, unreadCount,
   ...props
-}: React.ComponentProps<typeof Sidebar> & { userEmail: string; userName: string }) {
+ }: React.ComponentProps<typeof Sidebar> & { userEmail: string; userName: string; draftCount?: number; unreadCount?: number }) {
   return (
     <Sidebar
       collapsible="icon"
@@ -158,7 +156,11 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="px-1 py-2">
-        <NavMain groups={navGroups} />
+        <NavMain groups={navGroups.map(group => ({
+          ...group,
+          items: group.items.map(item => ({ ...item, badge: item.url.endsWith('/blogs') ? draftCount || undefined
+            : item.url.endsWith('/contacts') ? unreadCount || undefined : item.badge })),
+        }))} />
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border/80 pt-2">

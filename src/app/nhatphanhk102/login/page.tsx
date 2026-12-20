@@ -22,7 +22,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   // NextAuth appends ?callbackUrl= when the proxy redirects a deep link; only same-origin paths are honoured
   const rawCallback = searchParams.get('callbackUrl') || '';
-  const callbackUrl = rawCallback.startsWith('/') && !rawCallback.startsWith('//') ? rawCallback : '/nhatphanhk102';
+  const callbackUrl = rawCallback.startsWith('/') && !rawCallback.startsWith('//') && !/[\\\u0000-\u0020]/.test(rawCallback) ? rawCallback : '/nhatphanhk102';
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(
     searchParams.get('error') ? 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.' : null

@@ -1,5 +1,6 @@
 'use client';
 
+import { MediaPickerField } from '@/components/admin/MediaPickerField';
 import { useState, useEffect, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,7 +10,6 @@ import { toast } from 'sonner';
 import {
   createProject,
   updateProject,
-  previewTranslateProjectAction,
   saveProjectTranslationAction,
   getProjectTranslations,
   type ProjectFormData,
@@ -136,21 +136,7 @@ export function ProjectDialog({ mode, open, onOpenChange, initialData }: Project
           errorMsg = json.error;
         }
       } catch {
-        // Continue to server action fallback
-      }
-
-      // 2. Fallback to Server Action
-      if (!resData) {
-        const res = await previewTranslateProjectAction(initialData.id, 'en', {
-          title: currentTitle,
-          description: watch('description'),
-          content: watch('content'),
-        });
-        if (res.ok && res.data) {
-          resData = res.data;
-        } else {
-          errorMsg = res.error || errorMsg;
-        }
+        errorMsg = 'Không thể kết nối dịch vụ dịch.';
       }
 
       if (resData) {
@@ -233,7 +219,10 @@ export function ProjectDialog({ mode, open, onOpenChange, initialData }: Project
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={value => {
+      if (!value && mode === 'create') reset();
+      onOpenChange(value);
+    }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{mode === 'create' ? 'Thêm dự án' : 'Sửa dự án'}</DialogTitle>
@@ -243,7 +232,7 @@ export function ProjectDialog({ mode, open, onOpenChange, initialData }: Project
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="project-title" className="block text-sm font-medium mb-1">Tiêu đề *</label>
-              <input id="project-title" {...register('title')} onBlur={onTitleBlur} placeholder="Dự án của tôi" className="w-full px-3 py-2 rounded-lg border border-border bg-card text-foreground shadow-xs text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+              <input id="project-title" {...register('title', { onBlur: onTitleBlur })} placeholder="Dự án của tôi" className="w-full px-3 py-2 rounded-lg border border-border bg-card text-foreground shadow-xs text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
               {errors.title && <p className="text-xs text-destructive mt-1">{errors.title.message}</p>}
             </div>
             <div>
@@ -267,6 +256,8 @@ export function ProjectDialog({ mode, open, onOpenChange, initialData }: Project
             />
           </div>
 
+          <MediaPickerField label="Ảnh bìa" value={watch('thumbnailUrl')} fileType="project"
+              onChange={url => setValue('thumbnailUrl', url, { shouldDirty: true, shouldValidate: true })} error={errors.thumbnailUrl?.message} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="project-demo" className="block text-sm font-medium mb-1">URL demo</label>

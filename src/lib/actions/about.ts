@@ -1,17 +1,20 @@
 'use server';
 
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { z } from 'zod';
 import { ensureAdmin } from '@/lib/auth-utils';
+import { slugify } from '@/lib/utils';
+import { SKILL_CATEGORY_VALUES, WORK_SKILL_CATEGORIES } from '@/lib/skill-constants';
 import { PROFILE, EXPERIENCES } from '@/data/content';
 
 const REVALIDATE = () => {
-  revalidateTag('profile', 'max');
-  revalidateTag('social-links', 'max');
+  updateTag('profile');
+  updateTag('social-links');
   revalidatePath('/nhatphanhk102/resume');
   revalidatePath('/resume');
+  revalidatePath('/contact');
   revalidatePath('/');
 };
 
@@ -73,7 +76,7 @@ export const getProfile = async (locale: 'vi' | 'en' = 'en') => {
 
       const isEn = locale === 'en';
       const title = isEn && trans?.title ? trans.title : dbProfile.title;
-      const tagline = dbProfile.tagline ?? PROFILE.tagline;
+      const tagline = (isEn ? trans?.tagline : undefined) ?? dbProfile.tagline ?? PROFILE.tagline;
       const bio = isEn && trans?.description ? trans.description : (dbProfile.bio ?? PROFILE.bio);
       const careerObjective = isEn && trans?.content ? trans.content : dbProfile.careerObjective;
       const softSkills = isEn && trans?.excerpt ? trans.excerpt : dbProfile.softSkills;
@@ -98,6 +101,7 @@ export const getProfile = async (locale: 'vi' | 'en' = 'en') => {
         translations: trans ? {
           en: {
             title: trans.title || undefined,
+            tagline: trans.tagline || undefined,
             bio: trans.description || undefined,
             careerObjective: trans.content || undefined,
             softSkills: trans.excerpt || undefined,
@@ -210,14 +214,17 @@ export async function getExperiencesForAdmin() {
 
 // ─── Experience ───────────────────────────────────────────────────────────────
 
+const validDate = z.string().refine(value => !Number.isNaN(new Date(value).getTime()), "Ngày không hợp lệ");
+const optionalDate = validDate.or(z.literal('')).optional();
+
 const expSchema = z.object({
   company: z.string().min(1).max(255),
   position: z.string().min(1).max(255),
   description: z.string().max(3000).optional(),
   achievements: z.string().max(3000).optional(),
   techStack: z.string().max(1000).optional(),
-  startDate: z.string().min(1),
-  endDate: z.string().optional(),
+  startDate: validDate,
+  endDate: optionalDate,
   isCurrent: z.boolean().default(false),
 });
 
@@ -225,7 +232,7 @@ export type ExperienceFormData = z.infer<typeof expSchema>;
 
 export async function getExperiences(locale: 'vi' | 'en' = 'en') {
   try {
-    const exps = await prisma.experience.findMany({ orderBy: { order: 'asc' } });
+    const exps = await unstable_cache(async () => prisma.experience.findMany({ orderBy: { order: 'asc' } }), ['resume-getExperiences'], { tags: ['profile'], revalidate: 3600 })();
     if (exps.length > 0) {
       const { getBatchEntityTranslationsFromDb } = await import('@/lib/gemini-translate');
       const translationMap = await getBatchEntityTranslationsFromDb(
@@ -333,8 +340,8 @@ const eduSchema = z.object({
   institution: z.string().min(1).max(255),
   degree: z.string().min(1).max(255),
   fieldOfStudy: z.string().max(255).optional(),
-  startDate: z.string().min(1),
-  endDate: z.string().optional(),
+  startDate: validDate,
+  endDate: optionalDate,
   isCurrent: z.boolean().default(false),
   gpa: z.string().max(20).optional(),
   description: z.string().max(2000).optional(),
@@ -344,7 +351,7 @@ export type EducationFormData = z.infer<typeof eduSchema>;
 
 export async function getEducation() {
   try {
-    return await prisma.education.findMany({ orderBy: { order: 'asc' } });
+    return await unstable_cache(async () => prisma.education.findMany({ orderBy: { order: 'asc' } }), ['resume-getEducation'], { tags: ['profile'], revalidate: 3600 })();
   } catch (error) {
     console.error('Error fetching education from db:', error);
     return [];
@@ -408,7 +415,7 @@ export async function reorderEducation(ids: string[]) {
 const achSchema = z.object({
   title: z.string().min(1).max(255),
   description: z.string().max(2000).optional(),
-  date: z.string().optional(),
+  date: optionalDate,
   category: z.string().optional(),
 });
 
@@ -416,7 +423,7 @@ export type AchievementFormData = z.infer<typeof achSchema>;
 
 export async function getAchievements() {
   try {
-    return await prisma.achievement.findMany({ orderBy: { order: 'asc' } });
+    return await unstable_cache(async () => prisma.achievement.findMany({ orderBy: { order: 'asc' } }), ['resume-getAchievements'], { tags: ['profile'], revalidate: 3600 })();
   } catch (error) {
     console.error('Error fetching achievements from db:', error);
     return [];
@@ -477,7 +484,7 @@ export type SpokenLanguageFormData = z.infer<typeof langSchema>;
 
 export async function getSpokenLanguages() {
   try {
-    return await prisma.spokenLanguage.findMany({ orderBy: { order: 'asc' } });
+    return await unstable_cache(async () => prisma.spokenLanguage.findMany({ orderBy: { order: 'asc' } }), ['resume-getSpokenLanguages'], { tags: ['profile'], revalidate: 3600 })();
   } catch (error) {
     console.error('Error fetching spoken languages from db:', error);
     return [];
@@ -523,15 +530,15 @@ const actSchema = z.object({
   title: z.string().min(1).max(255),
   description: z.string().max(2000).optional(),
   type: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: optionalDate,
+  endDate: optionalDate,
 });
 
 export type ActivityFormData = z.infer<typeof actSchema>;
 
 export async function getActivities() {
   try {
-    return await prisma.activity.findMany({ orderBy: { order: 'asc' } });
+    return await unstable_cache(async () => prisma.activity.findMany({ orderBy: { order: 'asc' } }), ['resume-getActivities'], { tags: ['profile'], revalidate: 3600 })();
   } catch (error) {
     console.error('Error fetching activities from db:', error);
     return [];
@@ -584,9 +591,10 @@ export async function deleteActivity(id: string) {
 
 export async function getSkillsByCategory() {
   try {
-    const skills = await prisma.skill.findMany({
+    const skills = await unstable_cache(async () => prisma.skill.findMany({
+      where: { category: { in: [...WORK_SKILL_CATEGORIES] }, status: { not: 'PAUSED' } },
       orderBy: [{ category: 'asc' }, { order: 'asc' }],
-    });
+    }), ['resume-getSkillsByCategory'], { tags: ['skills'], revalidate: 3600 })();
     const grouped = skills.reduce<Record<string, typeof skills>>((acc, s) => {
       if (!acc[s.category]) acc[s.category] = [];
       acc[s.category].push(s);
@@ -659,6 +667,7 @@ export async function saveProfileTranslationAction(
       profileId,
       {
         title: data.title,
+        tagline: data.tagline,
         description: data.bio,
         content: data.careerObjective,
         excerpt: data.softSkills,
@@ -680,9 +689,8 @@ export async function saveProfileTranslationAction(
 export async function getProfileTranslations(profileId: string) {
   await ensureAdmin();
   try {
-    return await prisma.contentTranslation.findMany({
-      where: { entityType: 'profile', entityId: profileId },
-    });
+    const { getProfileTranslationRows } = await import('@/lib/gemini-translate');
+    return await getProfileTranslationRows(profileId);
   } catch (err) {
     console.error('getProfileTranslations error:', err);
     return [];
@@ -772,3 +780,136 @@ export async function getExperienceTranslations(experienceId: string) {
   }
 }
 
+
+const resumeRowId = z.string().min(1);
+const resumeBundleSchema = z.object({
+  profile: profileSchema,
+  sectionLayout: z.string().max(20_000),
+  experiences: expSchema.extend({ id: resumeRowId }).array(),
+  education: eduSchema.extend({ id: resumeRowId }).array(),
+  achievements: achSchema.extend({ id: resumeRowId }).array(),
+  activities: actSchema.extend({ id: resumeRowId }).array(),
+  languages: langSchema.extend({ id: resumeRowId }).array(),
+  socialLinks: z.object({ platform: z.string().min(1), url: z.url({ protocol: /^https?$/ }), iconName: z.string().optional() }).extend({ id: resumeRowId }).array(),
+  skills: z.object({ id: resumeRowId, name: z.string().trim().min(1).max(100), category: z.enum(SKILL_CATEGORY_VALUES) }).array(),
+  removed: z.object({ exp: resumeRowId.array(), edu: resumeRowId.array(), skill: resumeRowId.array(), lang: resumeRowId.array() }),
+});
+
+export async function saveResumeBundle(input: z.input<typeof resumeBundleSchema>) {
+  await ensureAdmin();
+  const parsed = resumeBundleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: 'Dữ liệu CV không hợp lệ.' };
+  const bundle = parsed.data;
+  try {
+    const ids = await prisma.$transaction(async tx => {
+      const ids: Record<string, string> = {};
+      const temporary = (id: string) => id.startsWith('temp-');
+      const profile = await tx.profile.findFirst({ select: { id: true } });
+      const fields = { ...bundle.profile, email: bundle.profile.email || null, phone: bundle.profile.phone || null };
+      if (profile) await tx.profile.update({ where: { id: profile.id }, data: fields });
+      else await tx.profile.create({ data: fields });
+      await tx.siteContent.upsert({
+        where: { key: 'resume_section_layout' },
+        create: { key: 'resume_section_layout', value: bundle.sectionLayout },
+        update: { value: bundle.sectionLayout },
+      });
+
+      for (const [order, { id, ...row }] of bundle.experiences.entries()) {
+        const data = { ...row, order, startDate: new Date(row.startDate), endDate: row.isCurrent || !row.endDate ? null : new Date(row.endDate) };
+        if (temporary(id)) {
+          const created = await tx.experience.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.experience.update({ where: { id }, data });
+        }
+      }
+
+      for (const [order, { id, ...row }] of bundle.education.entries()) {
+        const data = { ...row, order, startDate: new Date(row.startDate), endDate: row.isCurrent || !row.endDate ? null : new Date(row.endDate) };
+        if (temporary(id)) {
+          const created = await tx.education.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.education.update({ where: { id }, data });
+        }
+      }
+
+      for (const [order, { id, ...row }] of bundle.achievements.entries()) {
+        const data = { ...row, order, date: row.date ? new Date(row.date) : null };
+        if (temporary(id)) {
+          const created = await tx.achievement.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.achievement.update({ where: { id }, data });
+        }
+      }
+
+      for (const [order, { id, ...row }] of bundle.activities.entries()) {
+        const data = { ...row, order, startDate: row.startDate ? new Date(row.startDate) : null, endDate: row.endDate ? new Date(row.endDate) : null };
+        if (temporary(id)) {
+          const created = await tx.activity.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.activity.update({ where: { id }, data });
+        }
+      }
+
+      for (const [order, { id, ...row }] of bundle.languages.entries()) {
+        const data = { ...row, order };
+        if (temporary(id)) {
+          const created = await tx.spokenLanguage.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.spokenLanguage.update({ where: { id }, data });
+        }
+      }
+
+      for (const [order, { id, ...row }] of bundle.socialLinks.entries()) {
+        const data = { ...row, order };
+        if (temporary(id)) {
+          const created = await tx.socialLink.create({ data, select: { id: true } });
+          ids[id] = created.id;
+        } else {
+          await tx.socialLink.update({ where: { id }, data });
+        }
+      }
+
+      for (const { id, name, category } of bundle.skills) {
+        if (!temporary(id)) continue;
+        const base = slugify(name) || 'skill';
+        let slug = base;
+        for (let suffix = 2; await tx.skill.findUnique({ where: { slug }, select: { id: true } }); suffix++) {
+          slug = base + '-' + suffix;
+        }
+        const created = await tx.skill.create({ data: { name, slug, category }, select: { id: true } });
+        ids[id] = created.id;
+      }
+      await tx.experience.deleteMany({ where: { id: { in: bundle.removed.exp } } });
+      await tx.education.deleteMany({ where: { id: { in: bundle.removed.edu } } });
+      await tx.skill.deleteMany({ where: { id: { in: bundle.removed.skill } } });
+      await tx.spokenLanguage.deleteMany({ where: { id: { in: bundle.removed.lang } } });
+      return ids;
+    }, { timeout: 20_000 });
+    REVALIDATE();
+    updateTag('skills');
+    revalidatePath('/skills');
+    revalidatePath('/journey');
+    return { ok: true as const, ids };
+  } catch (error) {
+    console.error('Error saving resume:', error);
+    return { ok: false as const, error: 'Không thể lưu thay đổi trên CV.' };
+  }
+}
+
+export async function getResumeSectionLayout() {
+  try {
+    const value = await unstable_cache(async () => {
+      const entry = await prisma.siteContent.findUnique({ where: { key: 'resume_section_layout' }, select: { value: true } });
+      return entry?.value ?? null;
+    }, ['resume-section-layout'], { tags: ['profile'], revalidate: 3600 })();
+    return value ?? undefined;
+  } catch (error) {
+    console.error('Error fetching resume layout:', error);
+    return undefined;
+  }
+}

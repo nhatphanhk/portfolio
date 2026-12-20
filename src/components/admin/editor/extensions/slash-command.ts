@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import Suggestion from '@tiptap/suggestion';
+import Suggestion, { exitSuggestion } from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import { SlashCommandMenu, type SlashCommandMenuRef } from './SlashCommandMenu';
 import { SLASH_ITEMS, type SlashItem } from './slash-items';
@@ -23,6 +23,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         editor: this.editor,
         char: '/',
         startOfLine: false,
+        allowedPrefixes: [' ', '\u00a0', '\t'],
 
         items: ({ query }: { query: string }) => {
           const q = query.toLowerCase().trim();
@@ -51,8 +52,8 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
             const rect = clientRect();
             if (!rect) return;
 
-            const top = rect.bottom + window.scrollY + 6;
-            const left = Math.min(rect.left + window.scrollX, window.innerWidth - 340);
+            const top = rect.bottom + 6;
+            const left = Math.min(rect.left, window.innerWidth - 340);
 
             popupEl.style.top = `${top}px`;
             popupEl.style.left = `${Math.max(16, left)}px`;
@@ -66,10 +67,11 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
               });
 
               popupEl = document.createElement('div');
-              popupEl.style.position = 'absolute';
+              popupEl.style.position = 'fixed';
               popupEl.style.zIndex = '9999';
               popupEl.appendChild(component.element);
-              document.body.appendChild(popupEl);
+              const container = props.editor.view.dom.closest('[role=dialog]') ?? document.body;
+              container.appendChild(popupEl);
 
               updatePosition(props.clientRect);
             },
@@ -81,8 +83,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
 
             onKeyDown: props => {
               if (props.event.key === 'Escape') {
-                popupEl?.remove();
-                component?.destroy();
+                exitSuggestion(props.view);
                 return true;
               }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isSameOrigin } from '../src/lib/request-origin.ts';
 import { isSafePublicUrl, checkRateLimit, RATE_LIMIT_PRESETS } from '../src/lib/rate-limit.ts';
 import { sanitizeBasicServer } from '../src/lib/blog-utils.ts';
 
@@ -112,10 +113,20 @@ test('Security: sanitizeBasicServer SSR HTML protection', async (t) => {
     const dirty = '<a href="javascript:alert(1)">Click me</a>';
     const clean = sanitizeBasicServer(dirty);
     assert.equal(clean.includes('javascript:'), false);
-    assert.equal(clean.includes('blocked:alert(1)'), true);
+    assert.equal(clean, '<a href="#">Click me</a>');
   });
 
   await t.test('handles empty or blank string gracefully', () => {
     assert.equal(sanitizeBasicServer(''), '');
   });
+});
+
+test('request origin matches the public host and protocol', () => {
+  assert.equal(isSameOrigin(new Request('https://portfolio.example/api/contact', { headers: { origin: 'https://portfolio.example' } })), true);
+  assert.equal(isSameOrigin(new Request('https://portfolio.example/api/contact', { headers: { origin: 'https://external.example' } })), false);
+});
+
+test('active element removal preserves the following article text', () => {
+  const input = '<script data-marker=">">ignored content</script><p>Article text</p>';
+  assert.equal(sanitizeBasicServer(input), '<p>Article text</p>');
 });

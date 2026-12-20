@@ -151,7 +151,7 @@ export async function hydrateRichContent(container: HTMLElement, isDark: boolean
       if (!codeEl.querySelector('.hljs-keyword') && rawLang) {
         try {
           if (!hljsInstance) {
-            hljsInstance = (await import('highlight.js')).default;
+            hljsInstance = (await import('highlight.js/lib/common')).default;
           }
           if (hljsInstance.getLanguage(rawLang)) {
             const rawText = codeEl.textContent || '';

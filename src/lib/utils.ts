@@ -25,6 +25,14 @@ export function slugify(text: string): string {
 }
 
 
+export function slugifyTag(text: string): string {
+  return slugify(text.trim()
+    .replace(/^c\+\+$/i, 'cplusplus')
+    .replace(/\+/g, '-plus')
+    .replace(/#/g, 'sharp')
+    .replace(/^\./, 'dot'));
+}
+
 /**
  * True for URLs served by Vercel Blob — the only remote host allowed in
  * `images.remotePatterns` (next.config.ts). Anything else must use `<Image unoptimized>`.

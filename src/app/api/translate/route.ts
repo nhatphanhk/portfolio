@@ -1,3 +1,4 @@
+import { isSameOrigin } from '@/lib/request-origin';
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/db';
@@ -21,8 +22,8 @@ async function revalidateTranslatedEntity(entityType: string, id?: string) {
   const slugOf = async (find: () => Promise<{ slug: string } | null>) => (id ? (await find().catch(() => null))?.slug : undefined);
   switch (entityType) {
     case 'blog': {
-      revalidateTag('blogs', 'max');
-      revalidateTag('series', 'max');
+      revalidateTag('blogs', { expire: 0 });
+      revalidateTag('series', { expire: 0 });
       revalidatePath('/blog');
       revalidatePath('/');
       const slug = await slugOf(() => prisma.blog.findUnique({ where: { id }, select: { slug: true } }));
@@ -30,7 +31,7 @@ async function revalidateTranslatedEntity(entityType: string, id?: string) {
       break;
     }
     case 'project': {
-      revalidateTag('projects', 'max');
+      revalidateTag('projects', { expire: 0 });
       revalidatePath('/project');
       revalidatePath('/');
       const slug = await slugOf(() => prisma.project.findUnique({ where: { id }, select: { slug: true } }));
@@ -38,8 +39,8 @@ async function revalidateTranslatedEntity(entityType: string, id?: string) {
       break;
     }
     case 'series': {
-      revalidateTag('series', 'max');
-      revalidateTag('blogs', 'max');
+      revalidateTag('series', { expire: 0 });
+      revalidateTag('blogs', { expire: 0 });
       revalidatePath('/blog/series');
       revalidatePath('/blog');
       const slug = await slugOf(() => prisma.blogSeries.findUnique({ where: { id }, select: { slug: true } }));
@@ -48,19 +49,22 @@ async function revalidateTranslatedEntity(entityType: string, id?: string) {
     }
     case 'profile':
     case 'experience':
-      revalidateTag('profile', 'max');
-      revalidateTag('social-links', 'max');
+      revalidateTag('profile', { expire: 0 });
+      revalidateTag('social-links', { expire: 0 });
       revalidatePath('/resume');
       revalidatePath('/');
       break;
     case 'site_content':
-      revalidateTag('site-content', 'max');
+      revalidateTag('site-content', { expire: 0 });
       revalidatePath('/');
       break;
   }
 }
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   try {
     await ensureAdmin();
 
@@ -301,6 +305,7 @@ export async function POST(req: Request) {
           id,
           {
             title: title ?? undefined,
+            tagline: tagline ?? undefined,
             description: bio ?? undefined,
             content: careerObjective ?? undefined,
             excerpt: softSkills ?? undefined,

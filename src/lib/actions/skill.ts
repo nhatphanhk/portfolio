@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { z } from 'zod';
 import { ensureAdmin } from '@/lib/auth-utils';
@@ -23,9 +23,10 @@ const emptyToNull = (v?: string | null) => (v && v.trim() ? v.trim() : null);
 const toDate = (v?: string | null) => (v && v.trim() ? new Date(v) : null);
 
 function revalidateSkills(slug?: string | null) {
-  revalidateTag('skills', 'max');
+  updateTag('skills');
   revalidatePath('/nhatphanhk102/skills', 'layout');
   revalidatePath('/skills');
+  revalidatePath('/journey');
   if (slug) revalidatePath(`/skills/${slug}`);
   revalidatePath('/');
 }
@@ -282,7 +283,7 @@ export async function createEvidence(skillId: string, formData: EvidenceFormData
       order,
     },
   });
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidateSkills(await skillSlugOf(skillId));
   return { ok: true, id: created.id };
 }
@@ -302,7 +303,7 @@ export async function updateEvidence(id: string, formData: EvidenceFormData): Pr
       ...evidenceData(parsed.data),
     },
   });
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidateSkills(await skillSlugOf(existing.skillId));
   return { ok: true, id };
 }
@@ -310,7 +311,7 @@ export async function updateEvidence(id: string, formData: EvidenceFormData): Pr
 export async function deleteEvidence(id: string): Promise<ActionResult> {
   await ensureAdmin();
   const removed = await prisma.skillEvidence.delete({ where: { id } });
-  revalidateTag('certifications', 'max');
+  updateTag('certifications');
   revalidateSkills(await skillSlugOf(removed.skillId));
   return { ok: true };
 }
@@ -420,7 +421,7 @@ export async function getPublicSkillsByCategory(): Promise<Record<string, Public
       }
     },
     ['public-skills-category-v2'],
-    { revalidate: 3600, tags: ['skills'] }
+    { revalidate: 3600, tags: ['skills', 'certifications'] }
   )();
 }
 

@@ -1,11 +1,11 @@
 'use server';
 
 
-import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag, unstable_cache } from 'next/cache';
 import { prisma, prismaErrorMessage } from '@/lib/db';
 import { z } from 'zod';
 import { ensureAdmin } from '@/lib/auth-utils';
-import { slugify } from '@/lib/utils';
+import { slugifyTag } from '@/lib/utils';
 import { sanitizeRichHtml } from '@/lib/sanitize-html';
 
 const projectSchema = z.object({
@@ -41,7 +41,7 @@ async function ensureAdminUser(): Promise<string> {
     data: {
       id: 'admin-seed',
       email: process.env.ADMIN_EMAIL ?? 'admin@portfolio.dev',
-      password: process.env.ADMIN_PASSWORD_HASH ?? '',
+      password: '',
       name: 'Administrator',
       role: 'ADMIN',
     },
@@ -50,19 +50,16 @@ async function ensureAdminUser(): Promise<string> {
 }
 
 async function syncTags(tagNames: string[]): Promise<string[]> {
-  const ids: string[] = [];
-  for (const name of tagNames) {
-    const trimmed = name.trim();
-    if (!trimmed) continue;
-    const slug = slugify(trimmed);
-    const tag = await prisma.tag.upsert({
-      where: { slug },
-      create: { name: trimmed, slug },
-      update: {},
-    });
-    ids.push(tag.id);
+  const tags = new Map<string, string>();
+  for (const value of tagNames) {
+    const name = value.trim();
+    const slug = slugifyTag(name);
+    if (slug && !tags.has(slug)) tags.set(slug, name);
   }
-  return ids;
+  if (!tags.size) return [];
+  await prisma.tag.createMany({ data: [...tags].map(([slug, name]) => ({ slug, name })), skipDuplicates: true });
+  const rows = await prisma.tag.findMany({ where: { slug: { in: [...tags.keys()] } }, select: { id: true } });
+  return rows.map(row => row.id);
 }
 
 export async function createProject(formData: ProjectFormData) {
@@ -85,13 +82,15 @@ export async function createProject(formData: ProjectFormData) {
         repoUrl: repoUrl || undefined,
         authorId,
         publishedAt: rest.status === 'PUBLISHED' ? new Date() : undefined,
-        tags: { create: tagIds.map(tagId => ({ tagId })) },
+        tags: { createMany: { data: tagIds.map(tagId => ({ tagId })), skipDuplicates: true } },
       },
     });
 
-    revalidateTag('projects', 'max');
+    updateTag('projects');
     revalidatePath('/nhatphanhk102/projects');
     revalidatePath('/project');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true };
   } catch (err) {
@@ -121,15 +120,17 @@ export async function updateProject(id: string, formData: ProjectFormData) {
         repoUrl: repoUrl || null,
         // Stamp the first publish; keep the date on later edits/unpublish
         publishedAt: rest.status === 'PUBLISHED' ? (previous?.publishedAt ?? new Date()) : undefined,
-        tags: { deleteMany: {}, create: tagIds.map(tagId => ({ tagId })) },
+        tags: { deleteMany: {}, createMany: { data: tagIds.map(tagId => ({ tagId })), skipDuplicates: true } },
       },
     });
 
-    revalidateTag('projects', 'max');
+    updateTag('projects');
     revalidatePath('/nhatphanhk102/projects');
     revalidatePath('/project');
     revalidatePath(`/project/${rest.slug}`);
     if (previous?.slug && previous.slug !== rest.slug) revalidatePath(`/project/${previous.slug}`);
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true };
   } catch (err) {
@@ -141,21 +142,18 @@ export async function updateProject(id: string, formData: ProjectFormData) {
 export async function deleteProject(id: string) {
   try {
     await ensureAdmin();
-    const project = await prisma.project.findUnique({
-      where: { id },
-      select: { slug: true },
+    const project = await prisma.$transaction(async tx => {
+      const project = await tx.project.findUnique({ where: { id }, select: { slug: true } });
+      await tx.contentTranslation.deleteMany({ where: { entityType: 'project', entityId: id } });
+      await tx.project.deleteMany({ where: { id } });
+      return project;
     });
-    if (!project) {
-      revalidateTag('projects', 'max');
-      revalidatePath('/nhatphanhk102/projects');
-      revalidatePath('/project');
-      return { ok: true };
-    }
-    await prisma.project.delete({ where: { id } });
-    revalidateTag('projects', 'max');
+    updateTag('projects');
     revalidatePath('/nhatphanhk102/projects');
     revalidatePath('/project');
-    revalidatePath(`/project/${project.slug}`);
+    if (project) revalidatePath(`/project/${project.slug}`);
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     return { ok: true };
   } catch (error) {
@@ -185,7 +183,8 @@ export async function getPublicProjects(locale: 'vi' | 'en' = 'en') {
       try {
         const projects = await prisma.project.findMany({
           where: { status: 'PUBLISHED' },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { id: 'asc' }],
+          omit: { content: true },
           include: { tags: { include: { tag: true } } },
         });
 
@@ -203,9 +202,7 @@ export async function getPublicProjects(locale: 'vi' | 'en' = 'en') {
             id: p.id,
             title: isEn && trans?.title ? trans.title : p.title,
             slug: p.slug,
-            description: isEn && trans?.description !== undefined ? trans.description : p.description,
-            content: isEn && trans?.content ? trans.content : p.content ?? '',
-            thumbnailUrl: p.thumbnailUrl || undefined,
+            description: isEn && trans?.description !== undefined ? trans.description : p.description,            thumbnailUrl: p.thumbnailUrl || undefined,
             demoUrl: p.demoUrl || undefined,
             repoUrl: p.repoUrl || undefined,
             status: p.status === 'PUBLISHED' ? 'active' : 'archived',
@@ -216,9 +213,7 @@ export async function getPublicProjects(locale: 'vi' | 'en' = 'en') {
             translations: trans ? {
               en: {
                 title: trans.title || undefined,
-                description: trans.description ?? undefined,
-                content: trans.content ?? undefined,
-              },
+                description: trans.description ?? undefined,              },
             } : undefined,
           };
         });
@@ -238,7 +233,10 @@ export const getPublicProjectBySlug = async (slug: string, locale: 'vi' | 'en' =
       try {
         const p = await prisma.project.findUnique({
           where: { slug },
-          include: { tags: { include: { tag: true } } },
+          include: {
+            tags: { include: { tag: true } },
+            images: { orderBy: { order: 'asc' }, select: { id: true, url: true, alt: true } },
+          },
         });
         if (!p || p.status !== 'PUBLISHED') return null;
 
@@ -253,6 +251,7 @@ export const getPublicProjectBySlug = async (slug: string, locale: 'vi' | 'en' =
           description: isEn && trans?.description !== undefined ? trans.description : p.description,
           content: isEn && trans?.content ? trans.content : p.content ?? '',
           thumbnailUrl: p.thumbnailUrl || undefined,
+          images: p.images,
           demoUrl: p.demoUrl || undefined,
           repoUrl: p.repoUrl || undefined,
           status: p.status === 'PUBLISHED' ? 'active' : 'archived',
@@ -328,8 +327,10 @@ export async function saveProjectTranslationAction(
     }
 
     const saved = await prisma.project.findUnique({ where: { id: projectId }, select: { slug: true } });
-    revalidateTag('projects', 'max');
+    updateTag('projects');
     revalidatePath('/project');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/journey');
     revalidatePath('/');
     if (saved?.slug) revalidatePath(`/project/${saved.slug}`);
     revalidatePath('/nhatphanhk102/projects');
@@ -352,5 +353,3 @@ export async function getProjectTranslations(projectId: string) {
     return [];
   }
 }
-
-

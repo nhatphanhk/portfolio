@@ -1,18 +1,18 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { ContentCover } from '@/components/ui/ContentCover';
 import Link from 'next/link';
 import { ArrowRight, ExternalLink, Github, Search, FolderCode } from 'lucide-react';
 import { PaginationControl } from '@/components/ui/PaginationControl';
 import { useLanguage } from '@/lib/i18n/context';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 
 export type PublicProject = {
   id: string;
   title: string;
   slug: string;
   description: string | null;
-  content: string;
   thumbnailUrl?: string;
   demoUrl?: string;
   repoUrl?: string;
@@ -38,22 +38,21 @@ interface ProjectListClientProps {
 export function ProjectListClient({ projects }: ProjectListClientProps) {
   const { isEn, t } = useLanguage();
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const [search, setSearch] = useState(searchParams.get('q') ?? '');
-  const [selectedTag, setSelectedTag] = useState<string>(searchParams.get('tech') ?? 'ALL');
-  const [currentPage, setCurrentPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1));
+  const search = searchParams.get('q') ?? '';
+  const searchEdited = useRef(false);
+  const selectedTag = searchParams.get('tech') ?? 'ALL';
+  const requestedPage = Number(searchParams.get('page'));
 
-  // Mirror the filters into the URL so Back/Forward and shared links keep them (replace, no scroll)
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set('q', search.trim());
-    if (selectedTag !== 'ALL') params.set('tech', selectedTag);
-    if (currentPage > 1) params.set('page', String(currentPage));
-    const next = params.toString();
-    if (next !== searchParams.toString()) {
-      router.replace(next ? `?${next}` : window.location.pathname, { scroll: false });
+  const setFilters = (changes: Record<string, string | null>, replace = false) => {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
     }
-  }, [search, selectedTag, currentPage, router, searchParams]);
+    if (url.href === window.location.href) return;
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
+  };
 
   // Extract all unique technologies
   const allTechnologies = useMemo(() => {
@@ -91,26 +90,18 @@ export function ProjectListClient({ projects }: ProjectListClientProps) {
 
   // Pagination
   const totalPages = Math.ceil(filteredProjects.length / ITEMS_PER_PAGE) || 1;
+  const currentPage = Number.isSafeInteger(requestedPage) ? Math.min(totalPages, Math.max(1, requestedPage)) : 1;
   const paginatedProjects = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     return filteredProjects.slice(start, start + ITEMS_PER_PAGE);
   }, [filteredProjects, currentPage]);
 
-  const handleTagClick = (tag: string) => {
-    setSelectedTag(tag);
-    setCurrentPage(1);
+  const handleTagClick = (tag: string) => setFilters({ tech: tag === 'ALL' ? null : tag, page: null });
+  const handleSearchChange = (q: string) => {
+    setFilters({ q, page: null }, searchEdited.current);
+    searchEdited.current = true;
   };
-
-  const handleSearchChange = (val: string) => {
-    setSearch(val);
-    setCurrentPage(1);
-  };
-
-  const handleClearFilters = () => {
-    setSearch('');
-    setSelectedTag('ALL');
-    setCurrentPage(1);
-  };
+  const handleClearFilters = () => setFilters({ q: null, tech: null, page: null });
 
   const isFiltering = search.trim() !== '' || selectedTag !== 'ALL';
 
@@ -126,6 +117,7 @@ export function ProjectListClient({ projects }: ProjectListClientProps) {
             aria-label={t('common.search')}
             placeholder={t('project.searchPlaceholder')}
             value={search}
+              onBlur={() => { searchEdited.current = false; }}
             onChange={e => handleSearchChange(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
           />
@@ -230,6 +222,7 @@ export function ProjectListClient({ projects }: ProjectListClientProps) {
                 }`}
               >
                 <div>
+                  <ContentCover src={project.thumbnailUrl} />
                   <div className="flex items-start justify-between gap-2.5 mb-2.5">
                     <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
                       <h2 className="text-base sm:text-lg font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 break-words">
@@ -327,7 +320,7 @@ export function ProjectListClient({ projects }: ProjectListClientProps) {
           totalPages={totalPages}
           totalItems={filteredProjects.length}
           pageSize={ITEMS_PER_PAGE}
-          onPageChange={setCurrentPage}
+          onPageChange={page => setFilters({ page: page > 1 ? String(page) : null })}
           className="pt-4"
         />
       )}

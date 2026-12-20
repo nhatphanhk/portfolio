@@ -8,6 +8,7 @@ export const revalidate = 3600;
 
 import {
   getProfile,
+  getResumeSectionLayout,
   getExperiences,
   getSocialLinks,
   getEducation,
@@ -46,6 +47,7 @@ export default async function ResumePage() {
     achievements,
     spokenLanguages,
     activities,
+    sectionLayout,
   ] = await Promise.all([
     getProfile(locale),
     getExperiences(locale),
@@ -55,14 +57,15 @@ export default async function ResumePage() {
     getAchievements(),
     getSpokenLanguages(),
     getActivities(),
+    getResumeSectionLayout(),
   ]);
 
   return (
     <MainLayout>
-      <div className="pt-28 pb-20 bg-gradient-to-b from-background to-muted/30 min-h-screen">
+      <div className="print:p-0 pt-28 pb-20 bg-gradient-to-b from-background to-muted/30 min-h-screen">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb aligned with Header */}
-          <UserBreadcrumb items={[{ label: 'Resume' }]} className="mb-6" />
+          <UserBreadcrumb items={[{ label: locale === 'vi' ? 'Hồ sơ / CV' : 'Resume' }]} className="mb-6" />
 
           {/* Page header aligned with Header logo */}
           <ResumeHeaderClient resumeUrl={profile.resumeUrl} name={profile.name} />
@@ -71,6 +74,7 @@ export default async function ResumePage() {
           <div className="flex justify-center">
             <ResumeMultiPage
               profile={profile}
+              savedSectionLayout={sectionLayout}
               experiences={experiences}
               socialLinks={socialLinks}
               education={education}

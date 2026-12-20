@@ -1,3 +1,5 @@
+import { isSameOrigin } from '@/lib/request-origin';
+import { downloadPublicFile } from '@/lib/external-download';
 import { NextRequest, NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { ensureAdmin } from '@/lib/auth-utils';
@@ -39,6 +41,7 @@ function safeFileName(originalName: string, ext: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   const ip = getClientIp(request);
   if (!checkRateLimit(`upload:${ip}`, RATE_LIMIT_PRESETS.UPLOAD.limit, RATE_LIMIT_PRESETS.UPLOAD.windowMs)) {
     return NextResponse.json({ error: 'Too many upload requests. Please try again later.' }, { status: 429 });
@@ -66,25 +69,12 @@ export async function POST(request: NextRequest) {
       }
       if (typeof body?.fileType === 'string') fileType = body.fileType;
 
-      const res = await fetch(imageUrl, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-        },
-        signal: AbortSignal.timeout(15_000),
-      });
-      // Redirects are followed, so the final URL must still point at a public host
-      if (!res.ok || !isSafePublicUrl(res.url || imageUrl)) {
-        return NextResponse.json(
-          { error: `Failed to fetch external image (${res.status} ${res.statusText})` },
-          { status: 400 }
-        );
+      try {
+        const image = await downloadPublicFile(imageUrl, MAX_IMAGE_BYTES, 15_000, { Accept: 'image/*' });
+        fileBuffer = image.buffer;
+      } catch {
+        return NextResponse.json({ error: 'Unable to download external image' }, { status: 400 });
       }
-      if (Number(res.headers.get('content-length') || 0) > MAX_IMAGE_BYTES) {
-        return NextResponse.json({ error: 'Image size exceeds 10MB limit' }, { status: 400 });
-      }
-      fileBuffer = Buffer.from(await res.arrayBuffer());
       originalName = imageUrl.split('?')[0].split('/').pop() || `rehosted-${Date.now()}`;
     } else {
       const formData = await request.formData();

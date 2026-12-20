@@ -16,7 +16,7 @@ test('Latency & AI: isUnrecoverableGeminiError classification', async (t) => {
     assert.equal(isUnrecoverableGeminiError(200, { error: { status: 'INVALID_ARGUMENT' } }), true);
   });
 
-  await t.test('flags invalid API key and quota messages', () => {
+  await t.test('rejects invalid keys and permits fallback for rate limits', () => {
     assert.equal(
       isUnrecoverableGeminiError(200, { error: { message: 'API key not valid. Please pass a valid API key.' } }),
       true
@@ -26,8 +26,8 @@ test('Latency & AI: isUnrecoverableGeminiError classification', async (t) => {
       true
     );
     assert.equal(
-      isUnrecoverableGeminiError(200, { error: { message: 'Quota exceeded for quota metric' } }),
-      true
+      isUnrecoverableGeminiError(429, { error: { message: 'Quota exceeded for quota metric' } }),
+      false
     );
   });
 
