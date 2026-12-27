@@ -16,8 +16,11 @@ interface RevealOptions {
   trigger?: Element | null;
   y?: number;
   x?: number;
+  scale?: number;
+  rotate?: number;
+  ease?: string;
   duration?: number;
-  stagger?: number;
+  stagger?: number | gsap.StaggerVars;
   start?: string;
 }
 
@@ -34,20 +37,50 @@ export const markRevealed = (key: string): void => {
  */
 export function revealOnce(key: string, targets: Element[], options: RevealOptions = {}): void {
   if (targets.length === 0 || revealed.has(key)) return;
-  const { trigger = targets[0], y = 0, x = 0, duration = 0.5, stagger = 0.08, start = 'top 88%' } = options;
+  const {
+    trigger = targets[0],
+    y = 0,
+    x = 0,
+    scale = 1,
+    rotate = 0,
+    ease = 'power2.out',
+    duration = 0.5,
+    stagger = 0.08,
+    start = 'top 88%',
+  } = options;
   gsap.fromTo(
     targets,
-    { opacity: 0, x, y },
+    { opacity: 0, x, y, scale, rotation: rotate },
     {
       opacity: 1,
       x: 0,
       y: 0,
+      scale: 1,
+      rotation: 0,
       duration,
       stagger,
-      ease: 'power2.out',
+      ease,
       // Leave no inline transform behind: hover styles take over from here
       clearProps: 'opacity,transform',
       scrollTrigger: { trigger, start, once: true, onEnter: () => markRevealed(key) },
+    }
+  );
+}
+
+/**
+ * Draws a horizontal divider or accent bar from left to right once when scrolled into view.
+ */
+export function revealLine(key: string, targets: Element[], trigger?: Element | null, start = 'top 90%'): void {
+  if (targets.length === 0 || revealed.has(key)) return;
+  gsap.fromTo(
+    targets,
+    { scaleX: 0, transformOrigin: 'left center' },
+    {
+      scaleX: 1,
+      duration: 0.7,
+      ease: 'power3.out',
+      clearProps: 'transform,transformOrigin',
+      scrollTrigger: { trigger: trigger ?? targets[0], start, once: true, onEnter: () => markRevealed(key) },
     }
   );
 }

@@ -7,7 +7,7 @@ import { Sparkles, Code2 } from 'lucide-react';
 import type { getProfile } from '@/lib/actions/about';
 import { useLanguage } from '@/lib/i18n/context';
 import gsap from 'gsap';
-import { markRevealed, revealOnce, wasRevealed } from './reveal-once';
+import { markRevealed, revealLine, revealOnce, wasRevealed } from './reveal-once';
 
 interface AboutSectionProps {
   profile: Awaited<ReturnType<typeof getProfile>>;
@@ -25,6 +25,7 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
 
   const sectionRef = useRef<HTMLElement>(null);
   const glowOrbRef = useRef<HTMLDivElement>(null);
+  const portraitParallaxRef = useRef<HTMLDivElement>(null);
 
   // Author Gallery Image Fallbacks (Curated high-res images)
   const authorImg1 = content?.about_author_image_1 || profile.avatarUrl || '/icon.png';
@@ -40,6 +41,7 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
         gsap.to(glowOrbRef.current, {
           y: 120,
           x: -40,
+          rotation: 18,
           ease: 'none',
           scrollTrigger: {
             trigger: sectionRef.current,
@@ -50,14 +52,42 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
         });
       }
 
-      // ── One short sequence: heading, then portrait and text almost together ──
+      // ── Gentle depth parallax on portrait inner wrapper (separate from Image hover zoom) ──
+      if (portraitParallaxRef.current && sectionRef.current) {
+        gsap.fromTo(
+          portraitParallaxRef.current,
+          { y: -18, scale: 1.08 },
+          {
+            y: 18,
+            scale: 1.08,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: portraitParallaxRef.current.parentElement ?? sectionRef.current,
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: 0.9,
+            },
+          }
+        );
+      }
+
+      // ── One short sequence: heading, accent bar draw, then portrait/bio/stats/photos ──
       const all = (name: string) => gsap.utils.toArray<HTMLElement>(`[data-about="${name}"]`, sectionRef.current ?? undefined);
-      revealOnce('about-heading', [...all('label'), ...all('heading'), ...all('accent-line')], { y: 18 });
+      revealOnce('about-heading', [...all('label'), ...all('heading')], { y: 18 });
+      revealLine('about-accent-line', all('accent-line'), all('heading')[0]);
       const columns = sectionRef.current?.querySelector('[data-about="columns"]');
-      revealOnce('about-columns', [...all('portrait-card'), ...all('bio-card'), ...all('stat-card'), ...all('photo-card')], {
+      revealOnce('about-columns', [...all('portrait-card'), ...all('bio-card'), ...all('photo-card')], {
+        trigger: columns,
+        y: 22,
+        stagger: 0.08,
+        ease: 'power3.out',
+      });
+      revealOnce('about-stat-cards', all('stat-card'), {
         trigger: columns,
         y: 20,
+        scale: 0.9,
         stagger: 0.07,
+        ease: 'back.out(1.6)',
       });
 
       // ── Numbers Counter Animation ──
@@ -140,12 +170,14 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
             data-about="portrait-card"
             className="relative group rounded-2xl overflow-hidden shadow-lg border border-border/70 bg-card min-h-[280px] sm:min-h-[360px] lg:min-h-0 hover:border-amber-400/40 hover:shadow-xl hover:shadow-amber-500/10 transition-[border-color,box-shadow] duration-500"
           >
-            <Image
-              src={authorImg1}
-              alt={profile.name}
-              className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-              fill sizes="(min-width: 1024px) 40vw, 100vw" unoptimized={!isVercelBlobUrl(authorImg1)}
-            />
+            <div ref={portraitParallaxRef} className="absolute inset-0">
+              <Image
+                src={authorImg1}
+                alt={profile.name}
+                className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                fill sizes="(min-width: 1024px) 40vw, 100vw" unoptimized={!isVercelBlobUrl(authorImg1)}
+              />
+            </div>
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
             <div className="absolute bottom-6 left-6 right-6 text-white">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900/60 backdrop-blur-md border border-amber-400/30 text-xs font-bold mb-2.5 shadow-sm">

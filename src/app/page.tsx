@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { getPublicSkillsByCategory } from '@/lib/actions/skill';
 import { MainLayout } from '@/components';
 import { HeroSection } from '@/components/hero-section/HeroSection';
 import { AboutSection } from '@/components/hero-section/AboutSection';
+import { SkillsSection } from '@/components/hero-section/SkillsSection';
 import { BPSCSection } from '@/components/hero-section/BPSCSection';
-import { Reveal } from '@/components/hero-section/Reveal';
+import { ContactBannerSection } from '@/components/hero-section/ContactBannerSection';
 import type { Metadata } from 'next';
 import { buildOpenGraph, SITE_URL } from '@/lib/constants';
 import { getProfile, getSocialLinks } from '@/lib/actions/about';
@@ -59,24 +59,9 @@ export default async function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: person }} />
       <HeroSection profile={profile} socialLinks={socialLinks} content={siteContent} />
       <AboutSection profile={profile} content={siteContent} />
-      {topSkills.length > 0 && <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <h2 className="mb-4 text-xl font-bold">{locale === 'vi' ? 'Kỹ năng mũi nhọn' : 'Featured skills'}</h2>
-        <Reveal name="skills" stagger className="flex flex-wrap gap-2">
-          {topSkills.map(skill => <Link key={skill.id} href={'/skills/' + skill.slug}
-            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-semibold hover:text-primary-ink">
-            {skill.name}
-          </Link>)}
-        </Reveal>
-      </section>}
+      <SkillsSection skills={topSkills} locale={locale} />
       <BPSCSection projects={projects} blogs={blogs} certs={certs} content={siteContent} />
-      <section className="mx-auto my-12 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal name="contact" className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-border bg-card px-6 py-8 sm:px-10">
-          <h2 className="text-2xl font-bold">{locale === 'vi' ? 'Cùng trao đổi về dự án của bạn' : 'Let’s talk about your project'}</h2>
-          <Link href="/contact" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground">
-            {locale === 'vi' ? 'Liên hệ' : 'Get in touch'}
-          </Link>
-        </Reveal>
-      </section>
+      <ContactBannerSection locale={locale} />
     </MainLayout>
   );
 }
