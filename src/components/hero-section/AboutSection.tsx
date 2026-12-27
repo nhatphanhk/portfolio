@@ -7,11 +7,7 @@ import { Sparkles, Code2 } from 'lucide-react';
 import type { getProfile } from '@/lib/actions/about';
 import { useLanguage } from '@/lib/i18n/context';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-if (typeof window !== 'undefined') {
-  gsap.registerPlugin(ScrollTrigger);
-}
+import { markRevealed, revealOnce, wasRevealed } from './reveal-once';
 
 interface AboutSectionProps {
   profile: Awaited<ReturnType<typeof getProfile>>;
@@ -54,107 +50,31 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
         });
       }
 
-      // ── Header & Left Column timeline ──
-      const contentCol = sectionRef.current?.querySelector('[data-about="content-col"]') as HTMLElement | null;
-      const leftTl = gsap.timeline({
-        scrollTrigger: {
-          trigger: contentCol ?? '[data-about="content-col"]',
-          start: 'top 82%',
-        },
+      // ── One short sequence: heading, then portrait and text almost together ──
+      const all = (name: string) => gsap.utils.toArray<HTMLElement>(`[data-about="${name}"]`, sectionRef.current ?? undefined);
+      revealOnce('about-heading', [...all('label'), ...all('heading'), ...all('accent-line')], { y: 18 });
+      const columns = sectionRef.current?.querySelector('[data-about="columns"]');
+      revealOnce('about-columns', [...all('portrait-card'), ...all('bio-card'), ...all('stat-card'), ...all('photo-card')], {
+        trigger: columns,
+        y: 20,
+        stagger: 0.07,
       });
-
-      leftTl
-        .fromTo(
-          '[data-about="label"]',
-          { opacity: 0, x: -35 },
-          { opacity: 1, x: 0, duration: 0.6, ease: 'power3.out' }
-        )
-        .fromTo(
-          '[data-about="heading"]',
-          { opacity: 0, y: 30, scale: 0.98 },
-          { opacity: 1, y: 0, scale: 1, duration: 0.8, ease: 'power3.out' },
-          '-=0.4'
-        )
-        .fromTo(
-          '[data-about="accent-line"]',
-          { scaleX: 0, transformOrigin: 'left center' },
-          { scaleX: 1, duration: 0.7, ease: 'power2.out' },
-          '-=0.5'
-        );
-
-      const portraitCard = sectionRef.current?.querySelector('[data-about="portrait-card"]');
-      if (portraitCard) {
-        leftTl.fromTo(
-          portraitCard,
-          { opacity: 0, y: 35, scale: 0.96 },
-          { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: 'power3.out' },
-          '-=0.3'
-        );
-      }
-
-      // ── Right column: Bio -> Stats -> Photos ──
-      const rightCol = sectionRef.current?.querySelector('[data-about="right-col"]') as HTMLElement | null;
-      const rightTl = gsap.timeline({
-        scrollTrigger: {
-          trigger: rightCol ?? '[data-about="right-col"]',
-          start: 'top 80%',
-        },
-      });
-
-      rightTl.fromTo(
-        '[data-about="bio-card"]',
-        { opacity: 0, y: 30, scale: 0.97 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: 'power3.out' }
-      );
-
-      const statCards = sectionRef.current?.querySelectorAll('[data-about="stat-card"]') ?? [];
-      if (statCards.length > 0) {
-        rightTl.fromTo(
-          statCards,
-          { opacity: 0, y: 25, scale: 0.92 },
-          {
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            duration: 0.5,
-            stagger: 0.1,
-            ease: 'power3.out',
-          },
-          '-=0.3'
-        );
-      }
-
-      const photoCards = sectionRef.current?.querySelectorAll('[data-about="photo-card"]') ?? [];
-      if (photoCards.length > 0) {
-        rightTl.fromTo(
-          photoCards,
-          { opacity: 0, y: 25, scale: 0.95 },
-          {
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            duration: 0.55,
-            stagger: 0.1,
-            ease: 'power3.out',
-          },
-          '-=0.2'
-        );
-      }
 
       // ── Numbers Counter Animation ──
-      const statEls = gsap.utils.toArray<HTMLElement>('[data-about="stat-number"]', sectionRef.current ?? undefined);
-      statEls.forEach(el => {
+      if (!wasRevealed('about-stats')) all('stat-number').forEach(el => {
         // "1,000" must count to 1000, not 1
         const target = parseInt((el.dataset.target ?? '0').replace(/[^\d]/g, ''), 10) || 0;
         const obj = { val: 0 };
 
         gsap.to(obj, {
           val: target,
-          duration: 2.0,
+          duration: 1.4,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: el,
             start: 'top 88%',
+            once: true,
+            onEnter: () => markRevealed('about-stats'),
           },
           onUpdate: () => {
             el.textContent = Math.round(obj.val) + '+';
@@ -214,11 +134,11 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
         </div>
 
         {/* ══ Symmetrical 2-col Grid ══ */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <div data-about="columns" className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
           {/* ── LEFT COLUMN: Portrait Card (Matches Right Column Natural Height) ── */}
           <div
             data-about="portrait-card"
-            className="relative group rounded-2xl overflow-hidden shadow-lg border border-border/70 bg-card min-h-[280px] sm:min-h-[360px] lg:min-h-0 hover:border-amber-400/40 hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-500"
+            className="relative group rounded-2xl overflow-hidden shadow-lg border border-border/70 bg-card min-h-[280px] sm:min-h-[360px] lg:min-h-0 hover:border-amber-400/40 hover:shadow-xl hover:shadow-amber-500/10 transition-[border-color,box-shadow] duration-500"
           >
             <Image
               src={authorImg1}
@@ -254,21 +174,21 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
               <div
                 data-about="stat-card"
-                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10 hover:-translate-y-1 transition-all duration-300 min-w-0"
+                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10 hover:-translate-y-1 transition-[border-color,box-shadow,translate] duration-300 min-w-0"
               >
                 <p data-about="stat-number" data-target={content?.stat_years_value || '5'} className="text-xl sm:text-2xl lg:text-3xl font-black text-amber-500">{content?.stat_years_value || '5'}+</p>
                 <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground mt-1 leading-tight break-words">{getC('stat_years_label', t.landing.statYearsLabel)}</p>
               </div>
               <div
                 data-about="stat-card"
-                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-blue-500/40 hover:shadow-lg hover:shadow-blue-500/10 hover:-translate-y-1 transition-all duration-300 min-w-0"
+                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-blue-500/40 hover:shadow-lg hover:shadow-blue-500/10 hover:-translate-y-1 transition-[border-color,box-shadow,translate] duration-300 min-w-0"
               >
                 <p data-about="stat-number" data-target={content?.stat_projects_value || '20'} className="text-xl sm:text-2xl lg:text-3xl font-black text-blue-600">{content?.stat_projects_value || '20'}+</p>
                 <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground mt-1 leading-tight break-words">{getC('stat_projects_label', t.landing.statProjectsLabel)}</p>
               </div>
               <div
                 data-about="stat-card"
-                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/10 hover:-translate-y-1 transition-all duration-300 min-w-0"
+                className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 shadow-sm text-center hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/10 hover:-translate-y-1 transition-[border-color,box-shadow,translate] duration-300 min-w-0"
               >
                 <p data-about="stat-number" data-target={content?.stat_clients_value || '15'} className="text-xl sm:text-2xl lg:text-3xl font-black text-teal-600">{content?.stat_clients_value || '15'}+</p>
                 <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground mt-1 leading-tight break-words">{getC('stat_clients_label', t.landing.statClientsLabel)}</p>
@@ -276,7 +196,7 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
             </div>
 
             {(authorImg2 || authorImg3) && <div className="grid grid-cols-2 gap-3">
-              {authorImg2 && <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
+              {authorImg2 && <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-[border-color,box-shadow] duration-300">
                 <Image
                   src={authorImg2}
                   alt={t('landing.aboutWorkspaceLabel')}
@@ -290,7 +210,7 @@ export function AboutSection({ profile, content }: AboutSectionProps) {
                 </div>
               </div>}
 
-            {authorImg3 &&   <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-all duration-300">
+            {authorImg3 &&   <div data-about="photo-card" className="group relative rounded-2xl overflow-hidden border border-border/70 bg-card aspect-[4/3] sm:aspect-[16/10] hover:border-border hover:shadow-md transition-[border-color,box-shadow] duration-300">
                 <Image
                   src={authorImg3}
                   alt={t('landing.aboutActionCaption')}

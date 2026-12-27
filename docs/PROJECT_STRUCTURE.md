@@ -63,6 +63,7 @@ components/
 │                                              #   AdminPageHeader + ADMIN_PAGE_CLASS, StatusBadge,
 │                                              #   DeleteDialog + useConfirmDialog() (use instead of window.confirm)
 └── hero-section/                              # Homepage sections: Hero, About, BPSCSection, Contact
+                                               #   + the hero solar system (see below), Reveal/reveal-once.ts
 ```
 
 **`ui/` casing note:** most files here are shadcn-generated and kebab-case
@@ -71,6 +72,22 @@ components/
 split is intentional — it signals "generated, don't hand-edit" vs. "hand-authored,
 edit freely" — not an inconsistency to normalize. Forcing shadcn-generated files to
 PascalCase would just be undone by the next `shadcn add` regeneration.
+
+**`hero-section/` solar system** — two renderers share one configuration, so the hand-over
+between them is invisible. It only plays by itself: no planet picking, dragging or zooming:
+
+| File | Role |
+| - | - |
+| `solar-system.ts` | Orbits, sizes, start angles, stars. No Three.js import; unit-tested |
+| `SolarBackdrop.tsx` + "HERO SOLAR SYSTEM" in `globals.css` | CSS-only system in the server HTML; also the fallback without WebGL |
+| `SolarSystemScene.tsx` → `solar-engine.ts` | Loaded on demand; the only canvas and render loop |
+| `sun-model.ts`, `planet-model.ts`, `star-field.ts` | Shaders and meshes |
+
+Placement (`--solar-x`, `--solar-y`, `--solar-u`) lives in CSS only; the engine measures
+`.solar-probe`. Change it there and both renderers follow.
+
+**Scroll reveals** go through `revealOnce()` (`hero-section/reveal-once.ts`): each group plays once per
+tab. Animate a wrapper, never an element that also has a CSS hover `transform`.
 
 **`hero-section/BPSCSection.tsx`** — the name is short for **B**log/**P**roject/**S**kill/
 **C**ertification: the homepage "highlights" section that previews recent posts, featured
