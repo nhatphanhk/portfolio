@@ -8,12 +8,8 @@ import type { getPublicBlogs } from '@/lib/actions/blog';
 import type { getPublicCertifications } from '@/lib/actions/certification';
 import { useLanguage } from '@/lib/i18n/context';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { formatDate } from '@/lib/utils';
-
-if (typeof window !== 'undefined') {
-  gsap.registerPlugin(ScrollTrigger);
-}
+import { revealLine, revealOnce } from './reveal-once';
 
 interface BPSCSectionProps {
   projects: Awaited<ReturnType<typeof getPublicProjects>>;
@@ -43,16 +39,18 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
   const orb2Ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sectionRef.current) return;
+    const section = sectionRef.current;
+    if (!section) return;
     const ctx = gsap.matchMedia();
     ctx.add('(prefers-reduced-motion: no-preference)', () => {
       // ── Background parallax floating gradient orbs ──
-      if (orb1Ref.current && sectionRef.current) {
+      if (orb1Ref.current) {
         gsap.to(orb1Ref.current, {
           y: 180,
+          rotation: 20,
           ease: 'none',
           scrollTrigger: {
-            trigger: sectionRef.current,
+            trigger: section,
             start: 'top bottom',
             end: 'bottom top',
             scrub: 1.2,
@@ -60,12 +58,13 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
         });
       }
 
-      if (orb2Ref.current && sectionRef.current) {
+      if (orb2Ref.current) {
         gsap.to(orb2Ref.current, {
           y: -140,
+          rotation: -18,
           ease: 'none',
           scrollTrigger: {
-            trigger: sectionRef.current,
+            trigger: section,
             start: 'top bottom',
             end: 'bottom top',
             scrub: 1.5,
@@ -73,80 +72,37 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
         });
       }
 
-      // ── Section Headers Animations ──
-      const headers = gsap.utils.toArray<HTMLElement>('[data-bpsc="section-header"]', sectionRef.current ?? undefined);
-      headers.forEach(el => {
-        gsap.fromTo(
-          el,
-          { opacity: 0, y: 30 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.7,
-            ease: 'power3.out',
-            scrollTrigger: { trigger: el, start: 'top 85%' },
-          }
-        );
+      // ── Each group animates cleanly into its final place, once ──
+      const all = (name: string) => gsap.utils.toArray<HTMLElement>(`[data-bpsc="${name}"]`, section);
+      all('section-header').forEach(header => {
+        const group = header.dataset.group ?? 'group';
+        revealOnce(`bpsc-${group}`, [header], { y: 16 });
+        const line = header.querySelector<HTMLElement>('[data-bpsc-line]');
+        if (line) revealLine(`bpsc-line-${group}`, [line], header, 'top 90%');
       });
 
-      // ── Project Cards 3D-Like Stagger Reveal ──
-      const projectCards = gsap.utils.toArray<HTMLElement>('[data-bpsc="project-card"]', sectionRef.current ?? undefined);
-      const projectsGrid = sectionRef.current?.querySelector('[data-bpsc="projects-grid"]') as HTMLElement | null;
-      if (projectCards.length > 0) {
-        gsap.fromTo(
-          projectCards,
-          { opacity: 0, scale: 0.92, y: 45 },
-          {
-            opacity: 1,
-            scale: 1,
-            y: 0,
-            duration: 0.75,
-            stagger: 0.15,
-            ease: 'power3.out',
-            scrollTrigger: { trigger: projectsGrid ?? projectCards[0], start: 'top 82%' },
-          }
-        );
-      }
+      revealOnce('bpsc-project-cards', all('project-card'), { y: 24, scale: 0.96, stagger: 0.08, ease: 'power3.out' });
+      revealOnce('bpsc-blog-rows', all('blog-row'), { x: -16, stagger: 0.07, ease: 'power3.out' });
+      revealOnce('bpsc-blog-badges', all('blog-badge'), {
+        trigger: section.querySelector('[data-bpsc="blogs-list"]'),
+        scale: 0.6,
+        stagger: 0.07,
+        duration: 0.45,
+        ease: 'back.out(2)',
+      });
+      revealOnce('bpsc-cert-cards', all('cert-card'), {
+        y: 18,
+        scale: 0.94,
+        rotate: -1.5,
+        stagger: 0.07,
+        duration: 0.55,
+        ease: 'back.out(1.5)',
+      });
+    }, section);
 
-      // ── Blog Rows Staggered Slide In ──
-      const blogRows = gsap.utils.toArray<HTMLElement>('[data-bpsc="blog-row"]', sectionRef.current ?? undefined);
-      const blogsList = sectionRef.current?.querySelector('[data-bpsc="blogs-list"]') as HTMLElement | null;
-      if (blogRows.length > 0) {
-        gsap.fromTo(
-          blogRows,
-          { opacity: 0, x: -35 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 0.6,
-            stagger: 0.12,
-            ease: 'power2.out',
-            scrollTrigger: { trigger: blogsList ?? blogRows[0], start: 'top 85%' },
-          }
-        );
-      }
-
-      // ── Certification Cards Spring In ──
-      const certCards = gsap.utils.toArray<HTMLElement>('[data-bpsc="cert-card"]', sectionRef.current ?? undefined);
-      const certsGrid = sectionRef.current?.querySelector('[data-bpsc="certs-grid"]') as HTMLElement | null;
-      if (certCards.length > 0) {
-        gsap.fromTo(
-          certCards,
-          { opacity: 0, y: 35, scale: 0.94 },
-          {
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            duration: 0.65,
-            stagger: 0.12,
-            ease: 'back.out(1.5)',
-            scrollTrigger: { trigger: certsGrid ?? certCards[0], start: 'top 85%' },
-          }
-        );
-      }
-    }, sectionRef);
-
-    return () => ctx.revert();
+    return () => {
+      ctx.revert();
+    };
   }, []);
 
   return (
@@ -179,8 +135,8 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
         {featuredProjects.length > 0 && (
         <div>
           <div
-            data-bpsc="section-header"
-            className="flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
+            data-bpsc="section-header" data-group="projects"
+            className="relative flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
           >
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -202,6 +158,7 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
               <span>{t.landing.viewAllProjects}</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </Link>
+            <div data-bpsc-line aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 bg-gradient-to-r from-amber-500 via-primary/60 to-transparent" />
           </div>
 
           <div data-bpsc="projects-grid" className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -209,11 +166,10 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
               const projectTitle = (isEn && (project as any).translations?.en?.title) || project.title;
               const projectDesc = (isEn && (project as any).translations?.en?.description) || project.description;
               return (
+              <div data-bpsc="project-card" key={project.id} className="min-w-0">
               <Link
-                data-bpsc="project-card"
-                key={project.id}
                 href={`/project/${project.slug}`}
-                className="group relative p-6 rounded-2xl bg-card border border-border/80 shadow-sm hover:shadow-xl hover:shadow-primary/10 hover:border-primary/40 transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between gap-4"
+                className="group relative h-full p-6 rounded-2xl bg-card border border-border/80 shadow-sm hover:shadow-xl hover:shadow-primary/10 hover:border-primary/40 transition-all duration-300 motion-safe:hover:-translate-y-1 motion-safe:focus-visible:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-xl flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-start justify-between mb-2.5">
@@ -248,6 +204,7 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
                   )}
                 </div>
               </Link>
+              </div>
               );
             })}
           </div>
@@ -258,8 +215,8 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
         {recentPosts.length > 0 && (
         <div>
           <div
-            data-bpsc="section-header"
-            className="flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
+            data-bpsc="section-header" data-group="blogs"
+            className="relative flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
           >
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -281,18 +238,18 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
               <span>{t.landing.viewAllBlogs}</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </Link>
+            <div data-bpsc-line aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 bg-gradient-to-r from-blue-600 via-blue-400/60 to-transparent" />
           </div>
 
           <div data-bpsc="blogs-list" className="space-y-3">
             {recentPosts.map((post, idx) => (
+              <div data-bpsc="blog-row" key={post.id}>
               <Link
-                data-bpsc="blog-row"
-                key={post.id}
                 href={`/blog/${post.slug}`}
                 className="group flex items-center gap-3.5 sm:gap-5 p-3.5 sm:p-5 rounded-2xl bg-card border border-border/80 shadow-sm hover:border-blue-500/40 hover:shadow-lg hover:shadow-blue-500/8 hover:-translate-y-0.5 transition-all duration-300 min-w-0"
               >
                 {/* Number badge */}
-                <div aria-hidden="true" className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500/15 to-blue-600/5 text-blue-600 border border-blue-500/20 flex items-center justify-center text-xs font-black shrink-0">
+                <div data-bpsc="blog-badge" aria-hidden="true" className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500/15 to-blue-600/5 text-blue-600 border border-blue-500/20 flex items-center justify-center text-xs font-black shrink-0">
                   {String(idx + 1).padStart(2, '0')}
                 </div>
 
@@ -317,6 +274,7 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>
               </Link>
+              </div>
             ))}
           </div>
         </div>
@@ -326,8 +284,8 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
         {certifications.length > 0 && (
         <div>
           <div
-            data-bpsc="section-header"
-            className="flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
+            data-bpsc="section-header" data-group="certs"
+            className="relative flex flex-wrap items-end justify-between mb-8 pb-4 border-b border-border/70 gap-3"
           >
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -349,15 +307,15 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
               <span>{t.landing.viewAllCerts}</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </Link>
+            <div data-bpsc-line aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 bg-gradient-to-r from-teal-600 via-teal-400/60 to-transparent" />
           </div>
 
           <div data-bpsc="certs-grid" className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {certifications.map(cert => (
               // With a credential URL the "verify" link is stretched over the whole card
+              <div data-bpsc="cert-card" key={cert.id} className="min-w-0">
               <article
-                data-bpsc="cert-card"
-                key={cert.id}
-                className="group relative p-6 rounded-2xl bg-card border border-border/70 shadow-sm focus-within:ring-2 focus-within:ring-ring hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/8 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between gap-4"
+                className="group relative h-full p-6 rounded-2xl bg-card border border-border/70 shadow-sm focus-within:ring-2 focus-within:ring-ring hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/8 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-start gap-3 mb-3">
@@ -388,6 +346,7 @@ export function BPSCSection({ projects, blogs, certs, content }: BPSCSectionProp
                   </a>
                 )}
               </article>
+              </div>
             ))}
           </div>
         </div>

@@ -207,8 +207,8 @@ const Header = () => {
               </div>
             </div>
 
-            {/* Eye-Catching Name Typography */}
-            <div className="flex items-center gap-1.5">
+            {/* Eye-Catching Name Typography (phones: logo only, so the menu button stays on screen) */}
+            <div className="hidden min-[460px]:flex items-center gap-1.5">
               <span
                 className={`text-lg font-black tracking-tight transition-colors ${isDarkHero ? 'text-white' : 'text-foreground'
                   }`}

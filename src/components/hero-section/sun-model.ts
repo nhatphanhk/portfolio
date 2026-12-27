@@ -1,14 +1,18 @@
-'use client';
-
-import { useEffect, useRef, useState } from 'react';
-
-interface RealisticSunProps {
-  className?: string;
-  onFallback?: () => void;
-}
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  PlaneGeometry,
+  Points,
+  ShaderMaterial,
+  SphereGeometry,
+  type Camera,
+} from 'three';
 
 // ── Shared GLSL: 3D Simplex noise + FBM ─────────────────────────────────────
-const NOISE_GLSL = /* glsl */ `
+export const NOISE_GLSL = /* glsl */ `
   vec4 permute(vec4 x){ return mod(((x * 34.0) + 1.0) * x, 289.0); }
   vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
 
@@ -213,9 +217,9 @@ const coronaVertexShader = /* glsl */ `
 
 const coronaFragmentShader = /* glsl */ `
   uniform float uTime;
-  uniform float uLimb;   // projected solar radius on this plane (world units)
-  uniform float uSize;   // plane size (world units)
-  uniform float uHalf;   // half of visible frustum height (world units)
+  uniform float uLimb;   // projected solar radius on this plane (solar radii)
+  uniform float uSize;   // plane size (solar radii)
+  uniform float uHalf;   // distance at which the corona has faded out (solar radii)
   varying vec2 vUv;
 
   ${NOISE_GLSL}
@@ -291,8 +295,8 @@ const coronaFragmentShader = /* glsl */ `
     float streamers = pow(s, 2.6) * (0.55 + 0.6 * s2) * exp(-h * 1.7);
     col += mix(amber, gold, s2) * streamers * 0.6 * outside;
 
-    // Fade to zero well before the canvas edge -> no square clipping
-    col *= 1.0 - smoothstep(uHalf * 0.68, uHalf * 0.98, d);
+    // Fade to zero well before the plane edge -> no square clipping
+    col *= (1.0 - smoothstep(uHalf * 0.5, uHalf * 0.98, d));
 
     float a = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
     gl_FragColor = vec4(col, a);
@@ -330,236 +334,81 @@ const emberFragmentShader = /* glsl */ `
   }
 `;
 
-export function RealisticSun({ className = '', onFallback }: RealisticSunProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [isReady, setIsReady] = useState(false);
+export interface SunModel {
+  group: Group;
+  update(time: number, camera: Camera): void;
+  setPixelRatio(ratio: number): void;
+  dispose(): void;
+}
 
-  // Keep latest callback without re-initialising WebGL on every parent render
-  const onFallbackRef = useRef(onFallback);
-  useEffect(() => {
-    onFallbackRef.current = onFallback;
-  }, [onFallback]);
+/** Photosphere, corona and embers of a Sun with the given radius, seen from `cameraDistance` */
+export function createSun(radius: number, cameraDistance: number, emberCount: number): SunModel {
+  const group = new Group();
+  // Inside the group one unit is one solar radius
+  group.scale.setScalar(radius);
+  const limb = 1 / Math.sqrt(1 - (radius / cameraDistance) ** 2);
+  const half = 2.3;
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+  const uniforms = {
+    uTime: { value: 0 },
+    uLimb: { value: limb },
+    uSize: { value: half * 2 },
+    uHalf: { value: half },
+    uPixelRatio: { value: 1 },
+  };
 
-    let frameId = 0;
-    let disposed = false;
-    // Two independent flags: scrolling back into view must not resume a hidden tab, and vice versa
-    let inView = true;
-    let pageVisible = document.visibilityState === 'visible';
-    let cleanup: (() => void) | null = null;
+  const photosphereGeo = new SphereGeometry(1, 96, 96);
+  const photosphereMat = new ShaderMaterial({
+    vertexShader: photosphereVertexShader,
+    fragmentShader: photosphereFragmentShader,
+    uniforms,
+  });
+  const photosphere = new Mesh(photosphereGeo, photosphereMat);
+  group.add(photosphere);
 
-    const initSun = async () => {
-      try {
-        const THREE = await import('three');
-        if (disposed) return;
+  // Depth-tested, so planets in front of the Sun are not washed out by the glow
+  const overlay = { uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending, premultipliedAlpha: true };
+  const coronaGeo = new PlaneGeometry(half * 2, half * 2);
+  const coronaMat = new ShaderMaterial({
+    ...overlay,
+    vertexShader: coronaVertexShader,
+    fragmentShader: coronaFragmentShader,
+  });
+  const corona = new Mesh(coronaGeo, coronaMat);
+  group.add(corona);
 
-        const renderer = new THREE.WebGLRenderer({
-          canvas,
-          alpha: true,
-          antialias: true,
-          powerPreference: 'high-performance',
-        });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  const emberGeo = new BufferGeometry();
+  const attribute = (value: () => number) =>
+    new BufferAttribute(Float32Array.from({ length: emberCount }, value), 1);
+  emberGeo.setAttribute('position', new BufferAttribute(new Float32Array(emberCount * 3), 3));
+  emberGeo.setAttribute('aAngle', attribute(() => Math.random() * Math.PI * 2));
+  emberGeo.setAttribute('aSpeed', attribute(() => 0.025 + Math.random() * 0.05));
+  emberGeo.setAttribute('aPhase', attribute(() => Math.random()));
+  emberGeo.setAttribute('aSize', attribute(() => 1.2 + Math.random() * 1.8));
+  const emberMat = new ShaderMaterial({
+    ...overlay,
+    vertexShader: emberVertexShader,
+    fragmentShader: emberFragmentShader,
+  });
+  const embers = new Points(emberGeo, emberMat);
+  embers.frustumCulled = false;
+  group.add(embers);
 
-        const scene = new THREE.Scene();
-        const FOV = 45;
-        const CAMERA_DIST = 4.4;
-        const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
-        camera.position.z = CAMERA_DIST;
-
-        // Geometry of the view: projected solar radius and visible half-height at z = 0
-        const SUN_RADIUS = 1.0;
-        const limb = SUN_RADIUS / Math.sqrt(1 - (SUN_RADIUS / CAMERA_DIST) ** 2);
-        const halfH = CAMERA_DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-        const planeSize = halfH * 2;
-
-        // 1. Photosphere
-        const sphereGeo = new THREE.SphereGeometry(SUN_RADIUS, 128, 128);
-        const photosphereMat = new THREE.ShaderMaterial({
-          vertexShader: photosphereVertexShader,
-          fragmentShader: photosphereFragmentShader,
-          uniforms: { uTime: { value: 0 } },
-        });
-        const sunSphere = new THREE.Mesh(sphereGeo, photosphereMat);
-        scene.add(sunSphere);
-
-        // 2. Corona / chromosphere / prominences (additive overlay)
-        const coronaGeo = new THREE.PlaneGeometry(planeSize, planeSize);
-        const coronaMat = new THREE.ShaderMaterial({
-          vertexShader: coronaVertexShader,
-          fragmentShader: coronaFragmentShader,
-          uniforms: {
-            uTime: { value: 0 },
-            uLimb: { value: limb },
-            uSize: { value: planeSize },
-            uHalf: { value: halfH },
-          },
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.OneFactor,
-          blendDst: THREE.OneFactor,
-        });
-        const coronaPlane = new THREE.Mesh(coronaGeo, coronaMat);
-        coronaPlane.renderOrder = 1;
-        scene.add(coronaPlane);
-
-        // 3. Solar embers
-        const EMBER_COUNT = 90;
-        const emberGeo = new THREE.BufferGeometry();
-        const angles = new Float32Array(EMBER_COUNT);
-        const speeds = new Float32Array(EMBER_COUNT);
-        const phases = new Float32Array(EMBER_COUNT);
-        const sizes = new Float32Array(EMBER_COUNT);
-        for (let i = 0; i < EMBER_COUNT; i++) {
-          angles[i] = Math.random() * Math.PI * 2;
-          speeds[i] = 0.025 + Math.random() * 0.05;
-          phases[i] = Math.random();
-          sizes[i] = 1.5 + Math.random() * 2.5;
-        }
-        emberGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(EMBER_COUNT * 3), 3));
-        emberGeo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
-        emberGeo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-        emberGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-        emberGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-        const emberMat = new THREE.ShaderMaterial({
-          vertexShader: emberVertexShader,
-          fragmentShader: emberFragmentShader,
-          uniforms: {
-            uTime: { value: 0 },
-            uLimb: { value: limb },
-            uPixelRatio: { value: renderer.getPixelRatio() },
-          },
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.OneFactor,
-          blendDst: THREE.OneFactor,
-        });
-        const embers = new THREE.Points(emberGeo, emberMat);
-        embers.frustumCulled = false;
-        embers.renderOrder = 2;
-        scene.add(embers);
-
-        // Sizing (container driven)
-        const updateSize = () => {
-          const width = container.clientWidth || 480;
-          const height = container.clientHeight || 480;
-          renderer.setSize(width, height, false);
-          camera.aspect = width / height;
-          camera.updateProjectionMatrix();
-        };
-        updateSize();
-        const resizeObserver = new ResizeObserver(updateSize);
-        resizeObserver.observe(container);
-
-        // Parallax mouse follow (smoothed)
-        const mouse = { x: 0, y: 0 };
-        const parallax = { x: 0, y: 0 };
-        const onMouseMove = (e: MouseEvent) => {
-          mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
-          mouse.y = -(e.clientY / window.innerHeight - 0.5) * 2;
-        };
-        window.addEventListener('mousemove', onMouseMove, { passive: true });
-
-        // Pause rendering when off-screen / tab hidden
-        const observer = new IntersectionObserver(
-          entries => {
-            entries.forEach(entry => {
-              inView = entry.isIntersecting;
-            });
-          },
-          { threshold: 0.05 }
-        );
-        observer.observe(container);
-
-        const onVisibilityChange = () => {
-          pageVisible = document.visibilityState === 'visible';
-        };
-        document.addEventListener('visibilitychange', onVisibilityChange);
-
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const timeScale = reducedMotion ? 0.25 : 1;
-
-        setIsReady(true);
-
-        const clock = new THREE.Clock();
-        const animate = () => {
-          if (!reducedMotion) frameId = requestAnimationFrame(animate);
-          if (!inView || !pageVisible) return;
-
-          const t = clock.getElapsedTime() * timeScale;
-          photosphereMat.uniforms.uTime.value = t;
-          coronaMat.uniforms.uTime.value = t;
-          emberMat.uniforms.uTime.value = t;
-
-          parallax.x += (mouse.x - parallax.x) * 0.04;
-          parallax.y += (mouse.y - parallax.y) * 0.04;
-
-          sunSphere.rotation.y = t * 0.025 + parallax.x * 0.18;
-          sunSphere.rotation.x = 0.15 - parallax.y * 0.12;
-          coronaPlane.rotation.z = t * 0.006;
-
-          renderer.render(scene, camera);
-        };
-        animate();
-
-        cleanup = () => {
-          cancelAnimationFrame(frameId);
-          observer.disconnect();
-          resizeObserver.disconnect();
-          document.removeEventListener('visibilitychange', onVisibilityChange);
-          window.removeEventListener('mousemove', onMouseMove);
-
-          sphereGeo.dispose();
-          photosphereMat.dispose();
-          coronaGeo.dispose();
-          coronaMat.dispose();
-          emberGeo.dispose();
-          emberMat.dispose();
-          renderer.dispose();
-          renderer.forceContextLoss();
-        };
-      } catch (err) {
-        console.warn('WebGL Sun initialization failed, falling back to CSS:', err);
-        onFallbackRef.current?.();
-      }
-    };
-
-    const hasIdle = 'requestIdleCallback' in window;
-    const idleId: number = hasIdle
-      ? window.requestIdleCallback(() => void initSun(), { timeout: 1000 })
-      : window.setTimeout(() => void initSun(), 50);
-
-    return () => {
-      disposed = true;
-      if (hasIdle) window.cancelIdleCallback(idleId);
-      else window.clearTimeout(idleId);
-      cancelAnimationFrame(frameId);
-      cleanup?.();
-    };
-  }, []);
-
-  return (
-    <div
-      ref={containerRef}
-      className={`relative flex items-center justify-center pointer-events-none transition-opacity duration-1000 ${
-        isReady ? 'opacity-100' : 'opacity-0'
-      } ${className}`}
-      style={{
-        width: 'min(500px, 42vw, 55vh)',
-        height: 'min(500px, 42vw, 55vh)',
-      }}
-      aria-hidden="true"
-    >
-      <canvas ref={canvasRef} className="w-full h-full" />
-    </div>
-  );
+  return {
+    group,
+    update(time, camera) {
+      uniforms.uTime.value = time;
+      photosphere.rotation.set(0.15, time * 0.025, 0);
+      corona.quaternion.copy(camera.quaternion);
+      corona.rotateZ(time * 0.006);
+      embers.quaternion.copy(camera.quaternion);
+    },
+    setPixelRatio(ratio) {
+      uniforms.uPixelRatio.value = ratio;
+    },
+    dispose() {
+      [photosphereGeo, coronaGeo, emberGeo].forEach(geometry => geometry.dispose());
+      [photosphereMat, coronaMat, emberMat].forEach(material => material.dispose());
+    },
+  };
 }
